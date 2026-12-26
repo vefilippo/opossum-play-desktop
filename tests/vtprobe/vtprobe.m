@@ -658,7 +658,7 @@ static void printInfo(void)
     // Settings that can switch hardware decoding on or off
     for (NSString *domain in @[ @"com.apple.coremedia", @"com.apple.AppleGVA" ])
         for (NSString *k in [(id)CFPreferencesCopyKeyList((CFStringRef)domain, kCFPreferencesCurrentUser, kCFPreferencesAnyHost) autorelease])
-            if ([k.lowercaseString containsString:@"hardware"] || [k.lowercaseString containsString:@"gva"])
+            if ([k.lowercaseString containsString:@"hardware"] || [k.lowercaseString containsString:@"gva"] || [k hasPrefix:@"VT"])
                 printf("Setting: %s %s = %s\n", domain.UTF8String, k.UTF8String,
                        [[(id)CFPreferencesCopyAppValue((CFStringRef)k, (CFStringRef)domain) autorelease] description].UTF8String);
 
@@ -808,8 +808,8 @@ static NSString *runSelf(const char *a, const char *b, double timeout, bool *end
     return scrub(text(d));
 }
 
-enum { R_HW, R_VDA, R_SOFTWARE, R_BADPICTURE, R_NOFRAME, R_FAILED, R_CRASH, R_HANG, R_SKIP };
-static const char *const kResult[] = { "HARDWARE", "VDA OK", "software", "BAD PIC", "NO FRAME", "failed", "CRASH", "HANG", "skipped" };
+enum { R_HW, R_HWMAYBE, R_VDA, R_SOFTWARE, R_BADPICTURE, R_NOFRAME, R_FAILED, R_CRASH, R_HANG, R_SKIP };
+static const char *const kResult[] = { "HARDWARE", "HW?", "VDA OK", "software", "BAD PIC", "NO FRAME", "failed", "CRASH", "HANG", "skipped" };
 
 typedef struct { int result, create; NSString *detail, *extra, *drivers; } Outcome;
 
@@ -870,6 +870,7 @@ static Outcome runAttempt(int index)
             if (!decoded || imgs < want || cbStatus || sub) o.result = R_NOFRAME;
             else if (worst > 6) o.result = R_BADPICTURE;
             else if (vda) o.result = R_VDA;
+            else if (hwErr && gCases[index].spec == SPEC_REQUIRE) o.result = R_HWMAYBE; // required, but not confirmed
             else o.result = hw == 1 && !hwErr ? R_HW : R_SOFTWARE;
         }
         if (!ended) {
@@ -893,7 +894,8 @@ static Outcome runAttempt(int index)
 static void showSystemLog(void)
 {
     const char *argv[] = { "log", "stream", "--level", "debug", "--predicate",
-        "process == \"vtprobe\" OR process CONTAINS[c] \"VTDecoder\" OR "
+        "(process == \"vtprobe\" AND NOT (sender CONTAINS \"CoreFoundation\" OR sender CONTAINS \"Foundation\" "
+        "OR sender BEGINSWITH \"libsystem\" OR sender BEGINSWITH \"libxpc\")) OR process CONTAINS[c] \"VTDecoder\" OR "
         "(process == \"kernel\" AND (eventMessage CONTAINS \"GVA\" OR eventMessage CONTAINS \"Gen6\"))", NULL };
     out(@"\nSYSTEM LOG during the baseline, a smaller stream and the old API\n");
     Child c = start("/usr/bin/log", (char *const *)argv);
@@ -929,13 +931,13 @@ static void showSystemLog(void)
 
 static void usageSummary(const Outcome *r, const bool *ran)
 {
-    int count[9] = { 0 }, notRun = 0;
+    int count[R_SKIP + 1] = { 0 }, notRun = 0;
     for (int i = 0; i < gNumCases; i++) {
         if (ran[i]) count[r[i].result]++;
         else notRun++;
     }
     out(@"\nSUMMARY\n  ");
-    for (int i = 0; i < 9; i++)
+    for (int i = 0; i <= R_SKIP; i++)
         if (count[i]) out(@"%s: %d   ", kResult[i], count[i]);
     if (notRun) out(@"not run (time was up): %d", notRun);
     out(@"\n  Pheme's own request: %s (%@)\n", kResult[r[0].result], r[0].detail);
@@ -946,8 +948,9 @@ static void usageSummary(const Outcome *r, const bool *ran)
     } else {
         out(@"  No request was decoded by the hardware through VideoToolbox.\n");
     }
+    if (count[R_HWMAYBE]) out(@"  \"HW?\": decoded with hardware required, but the system would not confirm it.\n");
     if (count[R_VDA]) out(@"  The old VDA API did decode.\n");
-    if (!count[R_HW] && !count[R_VDA] && count[R_SOFTWARE])
+    if (!count[R_HW] && !count[R_HWMAYBE] && !count[R_VDA] && count[R_SOFTWARE])
         out(@"  Only software decoding worked.\n");
 }
 
