@@ -245,6 +245,12 @@ Rectangle {
             description: qsTr("Fetch clipboard from server")
         }
         ListElement {
+            text: "Files (trial)"
+            icon: "📁"
+            action: "files_trial"
+            description: "Test window, copies nothing"
+        }
+        ListElement {
             text: qsTr("Toggle Performance Stats")
             icon: "📊"
             action: "toggle_stats"

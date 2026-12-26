@@ -160,6 +160,9 @@ void QuickMenuManager::executeAction(const QString &action)
         toggleMouseCapture();
     } else if (action == "toggle_keyboard") {
         toggleKeyboardCapture();
+    } else if (action == "files_trial") {
+        if (!m_FilesTrial) m_FilesTrial = new FilesTrial(this);
+        m_FilesTrial->open(m_windowX, m_windowY, m_windowWidth, m_windowHeight);
     } else if (action == "toggle_fullscreen") {
         toggleFullscreen();
     }

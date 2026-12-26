@@ -221,6 +221,7 @@ SOURCES += \
     backend/speedteststats.cpp \
     backend/speedtestclient.cpp \
     backend/speedtest.cpp \
+    backend/filestrial.cpp \
     settings/artemissettings.cpp \
     wm.cpp
 
@@ -269,6 +270,7 @@ HEADERS += \
     backend/speedteststats.h \
     backend/speedtestclient.h \
     backend/speedtest.h \
+    backend/filestrial.h \
     settings/artemissettings.h
 
 # Platform-specific renderers and decoders

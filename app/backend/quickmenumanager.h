@@ -10,6 +10,7 @@ class NvComputer;
 class NvHTTP;
 #include "backend/servercommandmanager.h"
 class ClipboardManager;
+#include "backend/filestrial.h"
 
 /**
  * @brief Manages the Quick Menu overlay system
@@ -103,6 +104,7 @@ private:
     void updateQuickView();
     void sendKeyCombo(int keyCombo);
 
+    FilesTrial *m_FilesTrial = nullptr;
     bool m_isVisible;
     QWindow *m_window;
     QQuickView *m_quickView;
