@@ -1,0 +1,91 @@
+name: vtprobe (video decoder test for old Macs)
+
+on:
+  push:
+    branches:
+      - files-trial
+    paths:
+      - 'tests/vtprobe/**'
+      - '.github/workflows/vtprobe.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  samples:
+    name: Test streams
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@v4
+    - name: Encode with x264
+      run: |
+        command -v ffmpeg || { sudo apt-get update -q && sudo apt-get install -y -q ffmpeg; }
+        ffmpeg -version | head -1
+        python3 tests/vtprobe/gen_samples.py app/streaming/video/ffmpeg_videosamples.cpp samples.h
+        ls -l samples.h
+    - uses: actions/upload-artifact@v4
+      with:
+        name: samples
+        path: samples.h
+        if-no-files-found: error
+        retention-days: 7
+
+  build:
+    name: Build and smoke test
+    needs: samples
+    runs-on: macos-26-intel
+    timeout-minutes: 15
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/download-artifact@v4
+      with:
+        name: samples
+        path: gen
+
+    - name: Build
+      run: |
+        mkdir -p out/vtprobe
+        clang -arch x86_64 -mmacosx-version-min=10.13 -O1 -Wall -Wno-deprecated-declarations \
+          -Werror=unguarded-availability -Werror=unguarded-availability-new \
+          -Igen tests/vtprobe/vtprobe.m -o out/vtprobe/vtprobe \
+          -framework Foundation -framework CoreFoundation -framework CoreMedia -framework CoreVideo \
+          -framework VideoToolbox -framework IOKit -framework OpenGL
+        cp tests/vtprobe/vtprobe.command tests/vtprobe/README.txt out/vtprobe/
+        chmod 755 out/vtprobe/vtprobe out/vtprobe/vtprobe.command
+
+    - name: Check architecture, minimum macOS and libraries
+      run: |
+        B=out/vtprobe/vtprobe
+        file $B
+        test "$(lipo -archs $B)" = x86_64
+        vtool -show-build $B
+        otool -l $B | grep -A4 -E 'LC_VERSION_MIN_MACOSX|LC_BUILD_VERSION' | grep -qE '(version|minos) 10\.13'
+        otool -L $B
+        if otool -L $B | tail -n +2 | grep -vE '^[[:space:]]+(/usr/lib/|/System/Library/)'; then exit 1; fi
+        # 10.13's loader does not know chained fixups
+        if otool -l $B | grep LC_DYLD_CHAINED_FIXUPS; then exit 1; fi
+        nm -mu $B
+
+    - name: The built-in streams are valid
+      run: out/vtprobe/vtprobe --validate-samples
+
+    - name: Smoke test
+      run: |
+        mkdir -p ~/Desktop
+        bash out/vtprobe/vtprobe.command
+        grep -q '^SUMMARY' ~/Desktop/vtprobe-result.txt
+        if grep -iE "$(id -un)|$(hostname -s)" ~/Desktop/vtprobe-result.txt; then exit 1; fi
+
+    - name: Package
+      run: |
+        cd out
+        ditto -c -k --norsrc --keepParent vtprobe vtprobe.zip
+        unzip -Z vtprobe.zip
+        shasum -a 256 vtprobe.zip vtprobe/vtprobe
+
+    - uses: actions/upload-artifact@v4
+      with:
+        name: vtprobe-macos-10.13-x86_64
+        path: out/vtprobe.zip
+        if-no-files-found: error
