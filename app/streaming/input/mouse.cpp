@@ -2,6 +2,7 @@
 
 #include <Limelight.h>
 #include "SDL_compat.h"
+#include "streaming/session.h"
 #include "streaming/streamutils.h"
 
 void SdlInputHandler::handleMouseButtonEvent(SDL_MouseButtonEvent* event)
@@ -14,7 +15,8 @@ void SdlInputHandler::handleMouseButtonEvent(SDL_MouseButtonEvent* event)
     }
     else if (!isCaptureActive()) {
         if (event->button == SDL_BUTTON_LEFT && event->state == SDL_RELEASED &&
-                isMouseInVideoRegion(event->x, event->y)) {
+                isMouseInVideoRegion(event->x, event->y) &&
+                !Session::get()->isMenuOpen()) {
             // Capture the mouse again if clicked when unbound.
             // We start capture on left button released instead of
             // pressed to avoid sending an errant mouse button released
@@ -60,6 +62,18 @@ void SdlInputHandler::handleMouseButtonEvent(SDL_MouseButtonEvent* event)
             button = BUTTON_LEFT;
         else if (button == BUTTON_LEFT)
             button = BUTTON_RIGHT;
+    }
+
+    // Only release what the host saw us press. A release on its own can act as
+    // a click on the host.
+    if (event->state == SDL_PRESSED) {
+        m_MouseButtonsDown |= 1 << button;
+    }
+    else if (m_MouseButtonsDown & (1 << button)) {
+        m_MouseButtonsDown &= ~(1 << button);
+    }
+    else {
+        return;
     }
 
     LiSendMouseButtonEvent(event->state == SDL_PRESSED ?

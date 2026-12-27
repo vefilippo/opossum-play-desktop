@@ -46,6 +46,8 @@
 #define SDL_CODE_GAMECONTROLLER_SET_CONTROLLER_LED 104
 #define SDL_CODE_GAMECONTROLLER_SET_ADAPTIVE_TRIGGERS 105
 #define SDL_CODE_TOGGLE_MICROPHONE_MUTE 106
+#define SDL_CODE_MENU_FULLSCREEN 107
+#define SDL_CODE_MENU_MOUSE_MODE 108
 
 #include <openssl/rand.h>
 
@@ -625,8 +627,12 @@ Session::Session(NvComputer* computer, NvApp& app, StreamingPreferences *prefere
     m_ClipboardManager(ClipboardManager::instance()),
     m_MicrophoneCapture(nullptr),
     m_MicrophoneEnabled(false),
-    m_MicrophoneMuted(false)
+    m_MicrophoneMuted(false),
+    m_MenuOpen(false)
 {
+    // Direct, because no Qt event loop runs on this thread during the stream
+    connect(m_QuickMenuManager, &QuickMenuManager::visibilityChanged,
+            this, &Session::onMenuVisibilityChanged, Qt::DirectConnection);
 }
 
 bool Session::initialize()
@@ -1921,6 +1927,71 @@ void Session::requestMicrophoneMuteToggle()
     SDL_PushEvent(&event);
 }
 
+void Session::requestToggleFullScreen()
+{
+    SDL_Event event;
+    event.type = SDL_USEREVENT;
+    event.user.code = SDL_CODE_MENU_FULLSCREEN;
+    SDL_PushEvent(&event);
+}
+
+void Session::requestToggleMouseMode()
+{
+    SDL_Event event;
+    event.type = SDL_USEREVENT;
+    event.user.code = SDL_CODE_MENU_MOUSE_MODE;
+    SDL_PushEvent(&event);
+}
+
+bool Session::isMenuOpen() const
+{
+    return m_MenuOpen.load();
+}
+
+void Session::onMenuVisibilityChanged()
+{
+    const bool open = m_QuickMenuManager->isVisible();
+    m_MenuOpen.store(open);
+
+    if (m_InputHandler != nullptr) {
+        if (open) {
+            m_InputHandler->notifyMenuOpened();
+        }
+        else {
+            m_InputHandler->notifyMenuClosed();
+        }
+    }
+}
+
+// Input to drop while the menu is open. Everything else goes to the input handler:
+// - Key and mouse button releases, which it sends only if the host got the press.
+// - Controller buttons and axes, which it tracks but doesn't send.
+// - Finger and touchpad releases, which it always sends, so that no touch stays
+//   down on the host.
+static bool isInputHeldBackByMenu(const SDL_Event& event)
+{
+    switch (event.type) {
+    case SDL_KEYDOWN:
+        // Let our own shortcuts through, so they can close the menu
+        return !((event.key.keysym.mod & KMOD_CTRL) &&
+                 (event.key.keysym.mod & KMOD_ALT) &&
+                 (event.key.keysym.mod & KMOD_SHIFT));
+    case SDL_MOUSEBUTTONDOWN:
+    case SDL_MOUSEMOTION:
+    case SDL_MOUSEWHEEL:
+    case SDL_FINGERDOWN:
+    case SDL_FINGERMOTION:
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+    case SDL_CONTROLLERSENSORUPDATE:
+    case SDL_CONTROLLERTOUCHPADDOWN:
+    case SDL_CONTROLLERTOUCHPADMOTION:
+#endif
+        return true;
+    default:
+        return false;
+    }
+}
+
 void Session::toggleMicrophoneMute()
 {
     if (m_MicrophoneCapture == nullptr) {
@@ -2299,6 +2370,10 @@ void Session::execInternal()
             continue;
         }
 #endif
+        if (isMenuOpen() && isInputHeldBackByMenu(event)) {
+            continue;
+        }
+
         switch (event.type) {
         case SDL_QUIT:
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
@@ -2342,6 +2417,12 @@ void Session::execInternal()
                 break;
             case SDL_CODE_TOGGLE_MICROPHONE_MUTE:
                 toggleMicrophoneMute();
+                break;
+            case SDL_CODE_MENU_FULLSCREEN:
+                m_InputHandler->toggleFullScreen();
+                break;
+            case SDL_CODE_MENU_MOUSE_MODE:
+                m_InputHandler->toggleMouseMode();
                 break;
             default:
                 SDL_assert(false);
