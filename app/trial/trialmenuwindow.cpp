@@ -79,6 +79,7 @@ TrialMenuWindow::TrialMenuWindow(QObject* parent)
     m_view->setColor(Qt::transparent);
     m_view->setResizeMode(QQuickView::SizeViewToRootObject);
     m_view->setSource(QUrl("qrc:/trial/TrialMenu.qml"));
+    m_view->installEventFilter(this);
 
     connect(m_view.get(), &QWindow::visibleChanged, this, &TrialMenuWindow::onVisibleChanged);
     connect(m_view.get(), &QQuickWindow::frameSwapped, this, &TrialMenuWindow::onFrameSwapped);
@@ -211,9 +212,21 @@ qint64 TrialMenuWindow::worstFocusMs() const
     return m_worstFocusMs;
 }
 
-// Sees the key presses of both the keyboard and the controller
+// Watches the view for the system closing it, and the root item for the key presses of both the keyboard
+// and the controller
 bool TrialMenuWindow::eventFilter(QObject* watched, QEvent* event)
 {
+    if (watched == m_view.get()) {
+        if (event->type() == QEvent::Close) {
+            // Only hide it. The menu is the app's only visible Qt window during a stream, and Qt quits the app
+            // when the last one is closed.
+            event->ignore();
+            close();
+            return true;
+        }
+        return QObject::eventFilter(watched, event);
+    }
+
     if (event->type() == QEvent::KeyPress && !m_sinceKeyPress.isValid()) {
         m_sinceKeyPress.start();
         // A press that changes nothing must still get its frame, or it would be timed until a later one
@@ -243,7 +256,7 @@ void TrialMenuWindow::onFrameSwapped()
     }
 }
 
-// Also reached when the system closes the window, for example with Alt+F4
+// Also reached when the system closes the window, for example with Alt+F4. The native window is still there.
 void TrialMenuWindow::onVisibleChanged(bool visible)
 {
     if (visible) {

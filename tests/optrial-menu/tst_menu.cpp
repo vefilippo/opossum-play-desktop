@@ -1,11 +1,11 @@
 #include <QtTest>
-#include <QDir>
-#include <QFontDatabase>
+#include <QFontInfo>
 #include <QImage>
 #include <QQuickItem>
 #include <QQuickView>
 #include <SDL.h>
 
+#include "trialfonts.h"
 #include "trialmenuwindow.h"
 
 #ifdef Q_OS_WIN
@@ -123,13 +123,13 @@ private:
     }
 
 private slots:
-    // The brand fonts, when they are there: the menu must also fit without them
+    // As in the app. OPTRIAL_SYSTEM_FONTS=1 leaves them out: the menu must also fit without them.
     void initTestCase()
     {
-        QDir fonts(qEnvironmentVariable("OPTRIAL_FONTS"));
-        const QStringList files = fonts.entryList({"*.ttf"});
-        for (const QString& file : files) {
-            QVERIFY(QFontDatabase::addApplicationFont(fonts.filePath(file)) >= 0);
+        if (!qEnvironmentVariableIsSet("OPTRIAL_SYSTEM_FONTS")) {
+            QVERIFY(loadTrialFonts());
+            QCOMPARE(QFontInfo(QFont("Figtree")).family(), QString("Figtree"));
+            QCOMPARE(QFontInfo(QFont("Bricolage Grotesque")).family(), QString("Bricolage Grotesque"));
         }
     }
 
@@ -500,6 +500,12 @@ private slots:
         for (const QString& name : oneRow + QStringList({"clipboard_fetch", "clipboard_upload"})) {
             verifyInsideView(name);
         }
+        for (const QString& name : {"clipboard_fetch", "clipboard_upload"}) {
+            const QList<QQuickItem*> parts = find(m_menu->view()->rootObject(), name)->childItems();
+            for (QQuickItem* part : parts) {
+                QVERIFY2(!part->property("truncated").toBool(), qPrintable(name));
+            }
+        }
         picture("narrow-expanded");
     }
 
@@ -546,9 +552,13 @@ private slots:
     {
         QSignalSpy closed(m_menu, &TrialMenuWindow::closed);
         openMenu(m_stream);
+        QSignalSpy lastWindowClosed(qGuiApp, &QGuiApplication::lastWindowClosed);
         m_menu->view()->close();
         QVERIFY(!m_menu->isOpen());
         QCOMPARE(closed.count(), 1);
+        // Qt would quit the app after the stream
+        QCoreApplication::processEvents();
+        QCOMPARE(lastWindowClosed.count(), 0);
         openMenu(m_stream);
         QVERIFY(m_menu->isOpen());
     }

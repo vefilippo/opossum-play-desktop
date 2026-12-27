@@ -13,7 +13,6 @@ pushd "%OUT%"
 "%QTBIN%\qmake.exe" "%SRC%optrial-menu.pro" CONFIG+=release || (popd & exit /b 1)
 "%REPO%\scripts\jom.exe" /nologo || (popd & exit /b 1)
 set PATH=%QTBIN%;%REPO%\libs\windows\lib\x64;%PATH%
-if not defined OPTRIAL_FONTS set OPTRIAL_FONTS=%REPO%\app\res\fonts
 rem One after the other: both runs open windows that take the focus
 set QT_QUICK_BACKEND=
 release\tst_menu.exe -o "%OUT%\results-gpu.txt,txt" %*

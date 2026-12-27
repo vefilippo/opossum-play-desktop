@@ -9,9 +9,12 @@ DEFINES += SDL_MAIN_HANDLED
 
 INCLUDEPATH += $$PWD/../../app $$PWD/../../app/trial
 SOURCES += tst_menu.cpp \
+    $$PWD/../../app/trial/trialfonts.cpp \
     $$PWD/../../app/trial/trialmenuwindow.cpp
-HEADERS += $$PWD/../../app/trial/trialmenuwindow.h
-RESOURCES += $$PWD/../../app/trial/menu.qrc
+HEADERS += $$PWD/../../app/trial/trialfonts.h \
+    $$PWD/../../app/trial/trialmenuwindow.h
+RESOURCES += $$PWD/../../app/trial/kit.qrc \
+    $$PWD/../../app/trial/menu.qrc
 
 win32 {
     INCLUDEPATH += $$PWD/../../libs/windows/include $$PWD/../../libs/windows/include/x64

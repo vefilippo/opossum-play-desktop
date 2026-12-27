@@ -389,7 +389,7 @@ Item {
 
                 readonly property int gap: 22
                 // The shortcut column is the widest, more so when there is little room
-                readonly property real wide: menu.narrow ? 1.4 : 1.15
+                readonly property real wide: menu.narrow ? 1.3 : 1.15
                 readonly property int columnWidth: (width - 2 * gap) / (2 + wide)
                 readonly property int lastX: 2 * (columnWidth + gap)
 
@@ -401,6 +401,7 @@ Item {
                 }
 
                 Repeater {
+                    id: headings
                     model: ["Clipboard", "PC commands", "Shortcuts"]
 
                     Text {
@@ -414,10 +415,9 @@ Item {
                 }
 
                 Text {
-                    anchors.right: parent.right
+                    x: more.lastX + (headings.count === 3 ? headings.itemAt(2).implicitWidth : 0) + 8
                     y: 2
-                    width: parent.width - more.lastX - 82
-                    horizontalAlignment: Text.AlignRight
+                    width: parent.width - x
                     text: "Ctrl+Alt+Shift +"
                     color: menu.inkMuted
                     elide: Text.ElideRight
@@ -434,7 +434,8 @@ Item {
                     Item {
                         objectName: modelData.name
                         y: menu.sectionHead + index * menu.rowHeight
-                        width: more.columnWidth
+                        // Part of the gap too, for a font that is wider
+                        width: more.columnWidth + 8
                         height: menu.rowHeight
 
                         Rectangle {

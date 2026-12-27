@@ -19,7 +19,8 @@ public:
     explicit TrialMenuWindow(QObject* parent = nullptr);
     ~TrialMenuWindow() override;
 
-    // One row, with Microphone focused
+    // One row, with Microphone focused. The rectangle here and in setStreamRect() is in Qt's logical
+    // coordinates: on Windows they match SDL's only at 100 % display scaling.
     void open(const QRect& stream);
     bool isOpen() const;
 
