@@ -1,6 +1,7 @@
 #include <QtTest>
 #include <QFontInfo>
 #include <QGuiApplication>
+#include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickView>
@@ -96,7 +97,111 @@ private slots:
         QCOMPARE(int(warnings.count()), 0);
     }
 
+    void arrowKeysMoveFocusAndScroll()
+    {
+        QQuickView v;
+        QSignalSpy warnings(v.engine(), &QQmlEngine::warnings);
+        QVERIFY(showKit(v));
+        QQuickItem* page = findItem(v.rootObject(), "page");
+        QVERIFY(page);
+        v.rootObject()->forceActiveFocus();
+
+        const auto press = [&v](Qt::Key key, const QString& expected) {
+            QTest::keyClick(&v, key);
+            QQuickItem* item = v.activeFocusItem();
+            const QString name = item ? item->objectName() : QString();
+            if (name != expected) {
+                qWarning() << "focus is on" << name << "instead of" << expected;
+                return false;
+            }
+            // The focused control shows the only ring on the page
+            if (visibleRings(item) != 1 || visibleRings(v.rootObject()) != 1) {
+                qWarning() << "no single focus ring on" << name;
+                return false;
+            }
+            const QRectF rect = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
+            if (rect.top() < 0 || rect.bottom() > v.height()) {
+                qWarning() << name << "is not fully in view" << rect;
+                return false;
+            }
+            return true;
+        };
+        const auto scrolled = [page] { return page->property("contentY").toReal(); };
+
+        // The first arrow goes to the first tile, whichever it is
+        QVERIFY(press(Qt::Key_Down, "tile0"));
+        QVERIFY(press(Qt::Key_Right, "tile1"));
+        QVERIFY(press(Qt::Key_Right, "tile2"));
+        QVERIFY(press(Qt::Key_Right, "tile2"));
+        QVERIFY(press(Qt::Key_Left, "tile1"));
+        QVERIFY(press(Qt::Key_Down, "amberButton"));
+        QVERIFY(press(Qt::Key_Right, "outlineButton"));
+        QVERIFY(press(Qt::Key_Left, "amberButton"));
+        QVERIFY(press(Qt::Key_Down, "cover1"));
+        QCOMPARE(scrolled(), 0.0);
+
+        QVERIFY(press(Qt::Key_Down, "cover4"));
+        QVERIFY(scrolled() > 0);
+        QVERIFY(v.grabWindow().save(QString("kit-%1-cover.png").arg(backendName())));
+        QVERIFY(press(Qt::Key_Down, "cover4"));
+        QVERIFY(press(Qt::Key_Up, "cover1"));
+        QCOMPARE(scrolled(), 0.0);
+
+        QVERIFY(press(Qt::Key_Left, "cover0"));
+        QVERIFY(press(Qt::Key_Down, "cover3"));
+        QVERIFY(scrolled() > 0);
+        QVERIFY(press(Qt::Key_Up, "cover0"));
+        QVERIFY(press(Qt::Key_Up, "choice0"));
+        QVERIFY(press(Qt::Key_Left, "switch"));
+        QVERIFY(press(Qt::Key_Up, "tile0"));
+        QCOMPARE(scrolled(), 0.0);
+
+        QCOMPARE(int(warnings.count()), 0);
+    }
+
+    // The app's StackView gives its current page active focus, as this one does
+    void takesArrowKeysInsideAStackView()
+    {
+        QQuickView v;
+        QSignalSpy warnings(v.engine(), &QQmlEngine::warnings);
+        v.setResizeMode(QQuickView::SizeRootObjectToView);
+        v.resize(1280, 800);
+        QQmlComponent host(v.engine());
+        host.setData("import QtQuick 2.15\n"
+                     "import QtQuick.Controls 2.15\n"
+                     "StackView {\n"
+                     "    focus: true\n"
+                     "    initialItem: \"qrc:/trial/TrialKit.qml\"\n"
+                     "    onCurrentItemChanged: if (currentItem) currentItem.forceActiveFocus()\n"
+                     "}\n", QUrl("qrc:/host.qml"));
+        QQuickItem* stack = qobject_cast<QQuickItem*>(host.create());
+        QVERIFY2(stack, qPrintable(host.errorString()));
+        v.setContent(host.url(), &host, stack);
+        v.show();
+        v.requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(&v));
+
+        QTest::keyClick(&v, Qt::Key_Right);
+        QVERIFY(v.activeFocusItem());
+        QCOMPARE(v.activeFocusItem()->objectName(), QString("tile0"));
+        QCOMPARE(int(warnings.count()), 0);
+    }
+
 private:
+    static QString backendName()
+    {
+        return qgetenv("QT_QUICK_BACKEND") == "software" ? "software" : "gpu";
+    }
+
+    static int visibleRings(QQuickItem* item)
+    {
+        int count = item->objectName() == "focusRing" && item->isVisible() ? 1 : 0;
+        for (QQuickItem* child : item->childItems()) {
+            count += visibleRings(child);
+        }
+        return count;
+    }
+
     static bool showKit(QQuickView& v)
     {
         v.setResizeMode(QQuickView::SizeRootObjectToView);

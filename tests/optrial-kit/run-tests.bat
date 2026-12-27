@@ -23,6 +23,7 @@ exit /b %RC%
 
 :run
 echo --- %1 drawing ---
+if exist "%OUT%\results-%1.txt" del "%OUT%\results-%1.txt"
 release\tst_kit.exe -o "%OUT%\results-%1.txt,txt" || set RC=1
 type "%OUT%\results-%1.txt"
 exit /b 0

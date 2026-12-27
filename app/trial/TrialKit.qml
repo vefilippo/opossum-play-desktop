@@ -3,7 +3,8 @@ import QtQuick.Templates 2.15 as T
 
 // Sample pieces of the Opossum Play look, for trying fonts and drawing speed.
 // Flat fills only, so that Qt's software renderer can draw all of it.
-Item {
+// A FocusScope, so that the focused control survives a StackView handing focus back.
+FocusScope {
     id: kit
 
     property int selectedTile: 0
@@ -21,8 +22,71 @@ Item {
     readonly property color accent: "#F2A33A"
     readonly property color accentText: "#1D0F1D"
 
+    // Arrows move focus here: controllers send them too, and unlike Tab they don't
+    // depend on the macOS keyboard navigation setting
+    Keys.onLeftPressed: moveFocus(-1, 0)
+    Keys.onRightPressed: moveFocus(1, 0)
+    Keys.onUpPressed: moveFocus(0, -1)
+    Keys.onDownPressed: moveFocus(0, 1)
+
+    // The focusable controls as they appear on screen
+    function focusRows() {
+        const items = (repeater, from, count) =>
+            Array.from({ length: count }, (_, i) => repeater.itemAt(from + i))
+        return [
+            items(tiles, 0, 3),
+            [trialSwitch].concat(items(choices, 0, 3), [amberButton, outlineButton]),
+            items(covers, 0, 3),
+            items(covers, 3, 3)
+        ]
+    }
+
+    function moveFocus(dx, dy) {
+        const rows = focusRows()
+        const r = rows.findIndex(row => row.some(item => item.activeFocus))
+        let next = rows[0][0]
+        if (r >= 0) {
+            const c = rows[r].findIndex(item => item.activeFocus)
+            if (dx !== 0) {
+                next = rows[r][c + dx]
+            } else if (rows[r + dy]) {
+                // The control most nearly above or below
+                const centre = item => item.mapToItem(content, item.width / 2, 0).x
+                const x = centre(rows[r][c])
+                next = rows[r + dy].reduce((best, item) =>
+                    Math.abs(centre(item) - x) < Math.abs(centre(best) - x) ? item : best)
+            } else {
+                next = undefined
+            }
+        }
+        // A Tab reason, so that the control shows its focus ring
+        if (next)
+            next.forceActiveFocus(Qt.TabFocusReason)
+    }
+
+    // Scrolls a control focused from the keyboard fully into view, without animation.
+    // Controls in the first screenful go back to the very top.
+    function reveal(item) {
+        if (!item.visualFocus)
+            return
+        const margin = 8
+        const top = item.mapToItem(content, 0, 0).y + content.y - margin
+        const bottom = top + item.height + 2 * margin
+        page.cancelFlick()
+        if (bottom <= page.height)
+            page.contentY = 0
+        else if (top < page.contentY)
+            page.contentY = top
+        else if (bottom > page.contentY + page.height)
+            page.contentY = Math.min(bottom, page.contentHeight) - page.height
+    }
+
+    // Inline components can't rely on this file's ids on Qt 5.15, hence the colour
+    // literals in them (accent and text).
+
     // Drawn inside a control's background, just outside its edge
     component FocusRing: Rectangle {
+        objectName: "focusRing"
         anchors.fill: parent
         anchors.margins: -5
         radius: parent.radius + 5
@@ -130,6 +194,7 @@ Item {
                 spacing: 16
 
                 Repeater {
+                    id: tiles
                     model: [
                         { name: "Living-room PC", status: "Online · Star Courier is running", online: true },
                         { name: "Game VM", status: "Online", online: true },
@@ -142,6 +207,7 @@ Item {
                         width: 280
                         padding: 18
                         onClicked: kit.selectedTile = index
+                        onVisualFocusChanged: kit.reveal(tile)
 
                         contentItem: Column {
                             spacing: 4
@@ -174,8 +240,7 @@ Item {
 
                         background: Rectangle {
                             radius: 20
-                            color: kit.selectedTile === index ? kit.surface2
-                                   : tile.hovered ? kit.surface2 : kit.surface
+                            color: kit.selectedTile === index || tile.hovered ? kit.surface2 : kit.surface
                             border.color: kit.selectedTile === index ? kit.borderStrong : kit.border
 
                             FocusRing { visible: tile.visualFocus }
@@ -195,6 +260,7 @@ Item {
                     implicitHeight: 24
                     Keys.onReturnPressed: toggle()
                     Keys.onEnterPressed: toggle()
+                    onVisualFocusChanged: kit.reveal(trialSwitch)
 
                     indicator: Rectangle {
                         width: 44
@@ -229,6 +295,7 @@ Item {
                         spacing: 6
 
                         Repeater {
+                            id: choices
                             model: ["Full screen", "Borderless", "Window"]
 
                             delegate: TrialButton {
@@ -237,6 +304,7 @@ Item {
                                 horizontalPadding: 13
                                 verticalPadding: 7
                                 onClicked: kit.choice = index
+                                onVisualFocusChanged: kit.reveal(segment)
 
                                 contentItem: Label {
                                     text: modelData
@@ -262,6 +330,7 @@ Item {
                     horizontalPadding: 18
                     verticalPadding: 10
                     onClicked: kit.presses++
+                    onVisualFocusChanged: kit.reveal(amberButton)
 
                     contentItem: Label {
                         text: "▶ Resume"
@@ -285,6 +354,7 @@ Item {
                     horizontalPadding: 18
                     verticalPadding: 10
                     onClicked: kit.presses = 0
+                    onVisualFocusChanged: kit.reveal(outlineButton)
 
                     contentItem: Label {
                         text: "Reset count"
@@ -313,36 +383,46 @@ Item {
                 spacing: 16
 
                 Repeater {
+                    id: covers
                     model: ["Star Courier", "Desktop", "Steam Big Picture",
                             "Hollow Lantern", "Kart Rally Deluxe", "Puzzle Garden"]
 
-                    delegate: Column {
-                        spacing: 8
+                    delegate: TrialButton {
+                        id: cover
+                        objectName: "cover" + index
+                        padding: 0
+                        onVisualFocusChanged: kit.reveal(cover)
 
-                        Rectangle {
-                            width: 210
-                            height: 280
-                            color: kit.surface
-
-                            Image {
-                                anchors.fill: parent
-                                source: "qrc:/trial/no_app_image.png"
-                                sourceSize: Qt.size(210, 280)
-                                fillMode: Image.PreserveAspectCrop
-                                clip: true
-                            }
+                        contentItem: Column {
+                            spacing: 8
 
                             Rectangle {
-                                anchors.fill: parent
-                                color: "transparent"
-                                border.color: kit.border
-                            }
-                        }
+                                width: 210
+                                height: 280
+                                color: kit.surface
 
-                        Label {
-                            text: modelData
-                            font.pixelSize: 15
-                            font.weight: Font.Bold
+                                Image {
+                                    anchors.fill: parent
+                                    source: "qrc:/trial/no_app_image.png"
+                                    sourceSize: Qt.size(210, 280)
+                                    fillMode: Image.PreserveAspectCrop
+                                    clip: true
+                                }
+
+                                Rectangle {
+                                    anchors.fill: parent
+                                    color: "transparent"
+                                    border.color: kit.border
+                                }
+
+                                FocusRing { visible: cover.visualFocus }
+                            }
+
+                            Label {
+                                text: modelData
+                                font.pixelSize: 15
+                                font.weight: Font.Bold
+                            }
                         }
                     }
                 }

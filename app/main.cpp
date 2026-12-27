@@ -556,7 +556,8 @@ int main(int argc, char *argv[])
 #endif
 
 #if defined(Q_OS_DARWIN) && QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
-    // Qt 5 draws Qt Quick with Metal on macOS, so a Mac without it needs software drawing
+    // Macs without Metal are the old ones where Qt's OpenGL text came out garbled
+    // in the owner's test, so draw in software there
     if (!qEnvironmentVariableIsSet("QT_QUICK_BACKEND") && !macHasMetal()) {
         qputenv("QT_QUICK_BACKEND", "software");
         qInfo("OP-TRIAL software drawing on");
