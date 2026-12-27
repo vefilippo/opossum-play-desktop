@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/trial">
+        <file>TrialMenu.qml</file>
+    </qresource>
+</RCC>
