@@ -1,6 +1,6 @@
 # Pheme becomes Opossum Play: new interface — design
 
-Status: draft, waiting for the owner's approval.
+Status: approved by the owner on 2026-12-27.
 Repo `vefilippo/pheme`, branch `opossum-ui` (from `publish`, 0.8.1).
 Mockups: `2026-12-27-opossum-play-ui/`. The HTML files are fragments with fonts and logo served by the
 mockup tool, so use the PNGs for the look and the HTML for exact text, colours and sizes.
