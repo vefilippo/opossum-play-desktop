@@ -223,6 +223,10 @@ private:
 
     void onMenuVisibilityChanged();
 
+    // These bring the open menu up to date with the stream window and the session
+    void updateMenuGeometry();
+    void updateMenuTiles();
+
     void updateOptimalWindowDisplayMode();
 
     enum class DecoderAvailability {

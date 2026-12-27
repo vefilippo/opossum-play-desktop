@@ -141,10 +141,12 @@ public:
 
     void notifyFocusLost();
 
-    // Releases everything held on the host. From then on, controller input is
-    // tracked but not sent until the menu closes.
+    // Releases everything held on the host, and the mouse. From then on, controller
+    // input is tracked but not sent until the menu closes.
     void notifyMenuOpened();
 
+    // Captures the mouse again if it was captured before and the stream window has
+    // the keyboard. Otherwise a click captures it.
     void notifyMenuClosed();
 
     void toggleFullScreen() { performSpecialKeyCombo(KeyComboToggleFullScreen); }
@@ -152,6 +154,8 @@ public:
     void toggleMouseMode() { performSpecialKeyCombo(KeyComboToggleMouseMode); }
 
     bool isCaptureActive();
+
+    bool isAbsoluteMouseMode() const { return m_AbsoluteMouseMode; }
 
     bool isSystemKeyCaptureActive();
 
@@ -223,6 +227,7 @@ private:
     bool m_SwapMouseButtons;
     bool m_ReverseScrollDirection;
     bool m_SwapFaceButtons;
+    bool m_BackgroundGamepad;
 
     bool m_MouseWasInVideoRegion;
     bool m_PendingMouseButtonsAllUpOnVideoRegionLeave;

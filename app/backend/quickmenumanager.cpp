@@ -2,6 +2,7 @@
 #include "servercommandmanager.h"
 #include "clipboardmanager.h"
 #include "../streaming/session.h"
+#include "../trial/trialmenuwindow.h"
 
 // Forward declaration of KeyCombo enum values
 enum KeyCombo {
@@ -32,6 +33,7 @@ enum KeyCombo {
 QuickMenuManager::QuickMenuManager(QObject *parent)
     : QObject(parent)
     , m_isVisible(false)
+    , m_menuWindow(nullptr)
     , m_window(nullptr)
     , m_quickView(nullptr)
     , m_quickMenuItem(nullptr)
@@ -100,22 +102,111 @@ void QuickMenuManager::setVisible(bool visible)
         return;
     }
     
-    m_isVisible = visible;
-    
-    if (visible) {
-        createQuickView();
-    } else {
-        if (m_quickView) {
-            m_quickView->hide();
-        }
+    if (!visible) {
+        // onMenuClosed() does the rest
+        m_menuWindow->close();
+        return;
     }
-    
+
+    loadMenu();
+
+    // Before the menu takes the keyboard, so that the session can release the held input and the mouse
+    m_isVisible = true;
     emit visibilityChanged();
+
+    m_menuWindow->open(QRect(m_windowX, m_windowY, m_windowWidth, m_windowHeight));
+    if (!m_menuWindow->isOpen()) {
+        // It failed to load. Without this, the game would get no input any more.
+        onMenuClosed();
+    }
 }
 
+void QuickMenuManager::onMenuClosed()
+{
+    if (m_isVisible) {
+        m_isVisible = false;
+        emit visibilityChanged();
+    }
+}
+
+void QuickMenuManager::loadMenu()
+{
+    if (m_menuWindow == nullptr) {
+        m_menuWindow = new TrialMenuWindow(this);
+        connect(m_menuWindow, &TrialMenuWindow::actionChosen, this, &QuickMenuManager::onMenuAction);
+        connect(m_menuWindow, &TrialMenuWindow::closed, this, &QuickMenuManager::onMenuClosed);
+    }
+}
+
+void QuickMenuManager::activateMenu()
+{
+    if (m_isVisible) {
+        m_menuWindow->view()->raise();
+        m_menuWindow->view()->requestActivate();
+    }
+}
+
+void QuickMenuManager::handleControllerButton(const SDL_ControllerButtonEvent& event)
+{
+    if (m_isVisible) {
+        m_menuWindow->handleControllerButton(event);
+    }
+}
+
+void QuickMenuManager::setMenuNames(const QString& game, const QString& pc)
+{
+    if (QQuickItem* root = m_menuWindow->view()->rootObject()) {
+        root->setProperty("gameName", game);
+        root->setProperty("pcName", pc);
+    }
+}
+
+void QuickMenuManager::setTileStates(const QString& microphone, const QString& mouse,
+                                     const QString& fullscreen, const QString& stats)
+{
+    if (QQuickItem* root = m_menuWindow->view()->rootObject()) {
+        root->setProperty("microphoneState", microphone);
+        root->setProperty("mouseState", mouse);
+        root->setProperty("fullscreenState", fullscreen);
+        root->setProperty("statsState", stats);
+    }
+}
+
+void QuickMenuManager::onMenuAction(const QString& action)
+{
+    Session* session = Session::get();
+    if (session == nullptr) {
+        return;
+    }
+
+    // The session applies the first three on its own event loop
+    if (action == "microphone") {
+        session->requestMicrophoneMuteToggle();
+    } else if (action == "mouse") {
+        session->requestToggleMouseMode();
+    } else if (action == "fullscreen") {
+        session->requestToggleFullScreen();
+    } else if (action == "stats") {
+        toggleStats();
+    } else if (action == "leave") {
+        disconnect();
+    } else if (action == "clipboard_fetch") {
+        fetchClipboard();
+        hide();
+    } else if (action == "clipboard_upload") {
+        uploadClipboard();
+        hide();
+    }
+}
+
+// The shortcut and the controller combination: opens the menu, or goes back one level
 void QuickMenuManager::toggle()
 {
-    setVisible(!m_isVisible);
+    if (m_isVisible) {
+        m_menuWindow->goBack();
+    } else {
+        setVisible(true);
+    }
 }
 
 void QuickMenuManager::show()
@@ -356,12 +447,15 @@ void QuickMenuManager::setWindow(QWindow *window)
 
 void QuickMenuManager::setWindowGeometry(int x, int y, int width, int height)
 {
-    qDebug() << "QuickMenuManager::setWindowGeometry:" << x << y << width << height;
     m_windowX = x;
     m_windowY = y;
     m_windowWidth = width;
     m_windowHeight = height;
     m_hasWindowGeometry = true;
+
+    if (m_isVisible) {
+        m_menuWindow->setStreamRect(QRect(x, y, width, height));
+    }
 }
 
 void QuickMenuManager::onServerCommandsChanged()

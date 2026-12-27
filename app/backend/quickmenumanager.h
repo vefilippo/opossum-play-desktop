@@ -5,9 +5,13 @@
 #include <QWindow>
 #include <QQuickItem>
 #include <QQuickView>
+#include <QRect>
+
+#include "SDL_compat.h"
 
 class NvComputer;
 class NvHTTP;
+class TrialMenuWindow;
 #include "backend/servercommandmanager.h"
 class ClipboardManager;
 
@@ -49,6 +53,19 @@ public:
     Q_INVOKABLE void show();
     Q_INVOKABLE void hide();
 
+    // Loads the menu ahead of time, so that the first opening doesn't hold up the stream
+    void loadMenu();
+
+    // Gives the open menu the keyboard, on top of the stream window
+    void activateMenu();
+
+    void handleControllerButton(const SDL_ControllerButtonEvent& event);
+
+    // Shown in the menu, which must be loaded. The names must never be logged.
+    void setMenuNames(const QString& game, const QString& pc);
+    void setTileStates(const QString& microphone, const QString& mouse,
+                       const QString& fullscreen, const QString& stats);
+
     // Action handlers
     Q_INVOKABLE void executeAction(const QString &action);
     Q_INVOKABLE void disconnect();
@@ -68,7 +85,7 @@ public:
 
     // Window management
     void setWindow(QWindow *window);
-    void setWindowGeometry(int x, int y, int width, int height);
+    void setWindowGeometry(int x, int y, int width, int height); // also moves the open menu
 
     ServerCommandManager* serverCommandManager() const { return m_serverCommandManager; }
 
@@ -92,6 +109,8 @@ signals:
     void fullscreenToggleRequested();
 
 private slots:
+    void onMenuAction(const QString& action);
+    void onMenuClosed();
     void onServerCommandsChanged();
     void onFullscreenChanged();
     void onMouseCaptureChanged();
@@ -104,6 +123,7 @@ private:
     void sendKeyCombo(int keyCombo);
 
     bool m_isVisible;
+    TrialMenuWindow *m_menuWindow; // a child of this object
     QWindow *m_window;
     QQuickView *m_quickView;
     QQuickItem *m_quickMenuItem;

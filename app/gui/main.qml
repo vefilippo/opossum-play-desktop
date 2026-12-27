@@ -422,6 +422,19 @@ ApplicationWindow {
                 }
             }
 
+            // Opens the sample page of the Opossum Play trial
+            NavigableToolButton {
+                id: trialButton
+                text: "Trial"
+                font.pointSize: 12
+
+                onClicked: navigateTo("qrc:/trial/TrialKit.qml", "TrialKit")
+
+                Keys.onDownPressed: {
+                    stackView.currentItem.forceActiveFocus(Qt.TabFocus)
+                }
+            }
+
             NavigableToolButton {
                 id: settingsButton
 

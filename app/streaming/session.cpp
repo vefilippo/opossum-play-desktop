@@ -633,6 +633,8 @@ Session::Session(NvComputer* computer, NvApp& app, StreamingPreferences *prefere
     // Direct, because no Qt event loop runs on this thread during the stream
     connect(m_QuickMenuManager, &QuickMenuManager::visibilityChanged,
             this, &Session::onMenuVisibilityChanged, Qt::DirectConnection);
+    connect(m_QuickMenuManager, &QuickMenuManager::statsVisibilityChanged,
+            this, &Session::updateMenuTiles, Qt::DirectConnection);
 }
 
 bool Session::initialize()
@@ -1668,6 +1670,11 @@ void Session::toggleFullscreen()
 
     // Input handler might need stop/stop mouse grab after changing modes
     m_InputHandler->updatePointerRegionLock();
+
+    // SDL sends no event for a position that we set ourselves, as above
+    if (isMenuOpen()) {
+        updateMenuGeometry();
+    }
 }
 
 void Session::notifyMouseEmulationMode(bool enabled)
@@ -1953,14 +1960,56 @@ void Session::onMenuVisibilityChanged()
     const bool open = m_QuickMenuManager->isVisible();
     m_MenuOpen.store(open);
 
-    if (m_InputHandler != nullptr) {
-        if (open) {
-            m_InputHandler->notifyMenuOpened();
-        }
-        else {
-            m_InputHandler->notifyMenuClosed();
-        }
+    // The menu can only be used while the session's event loop runs
+    if (m_InputHandler == nullptr || m_Window == nullptr) {
+        return;
     }
+
+    if (open) {
+        m_InputHandler->notifyMenuOpened();
+        updateMenuGeometry();
+        m_QuickMenuManager->setMenuNames(m_App.name, m_Computer->name);
+        updateMenuTiles();
+    }
+    else {
+        // The menu window goes away right after this. Take the keyboard from it, but
+        // not from another program.
+        if (QGuiApplication::focusWindow() != nullptr) {
+            SDL_RaiseWindow(m_Window);
+        }
+        m_InputHandler->notifyMenuClosed();
+    }
+}
+
+void Session::updateMenuGeometry()
+{
+    // Windows puts minimized windows far outside the screen
+    if (SDL_GetWindowFlags(m_Window) & SDL_WINDOW_MINIMIZED) {
+        return;
+    }
+
+    int x, y, width, height;
+    SDL_GetWindowPosition(m_Window, &x, &y);
+    SDL_GetWindowSize(m_Window, &width, &height);
+    m_QuickMenuManager->setWindowGeometry(x, y, width, height);
+}
+
+void Session::updateMenuTiles()
+{
+    if (!isMenuOpen() || m_InputHandler == nullptr || m_Window == nullptr) {
+        return;
+    }
+
+    const auto onOff = [](bool on) { return on ? QStringLiteral("On") : QStringLiteral("Off"); };
+
+    m_QuickMenuManager->setTileStates(
+                m_Preferences->enableMicrophone ?
+                    onOff(m_MicrophoneCapture != nullptr && !m_MicrophoneMuted.load()) :
+                    QStringLiteral("Off in Settings"),
+                m_InputHandler->isAbsoluteMouseMode() ?
+                    QStringLiteral("For the desktop") : QStringLiteral("For games"),
+                onOff(SDL_GetWindowFlags(m_Window) & SDL_WINDOW_FULLSCREEN),
+                onOff(m_OverlayManager.isOverlayEnabled(Overlay::OverlayDebug)));
 }
 
 // Input to drop while the menu is open. Everything else goes to the input handler:
@@ -1972,6 +2021,12 @@ static bool isInputHeldBackByMenu(const SDL_Event& event)
 {
     switch (event.type) {
     case SDL_KEYDOWN:
+        // Without a window, the key was pressed in the menu, which handles it itself.
+        // SDL reports those too on macOS, so the shortcut would act twice.
+        if (event.key.windowID == 0) {
+            return true;
+        }
+
         // Let our own shortcuts through, so they can close the menu
         return !((event.key.keysym.mod & KMOD_CTRL) &&
                  (event.key.keysym.mod & KMOD_ALT) &&
@@ -2251,6 +2306,11 @@ void Session::execInternal()
                     "Setting QuickMenuManager geometry: %d,%d %dx%d (actual pos: %d,%d)", 
                     x, y, width, height, actualX, actualY);
         m_QuickMenuManager->setWindowGeometry(actualX, actualY, width, height);
+
+        // Qt windows can only be made on the main thread
+        if (!m_ThreadedExec) {
+            m_QuickMenuManager->loadMenu();
+        }
     } else {
         SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
                     "QuickMenuManager is null when trying to set geometry");
@@ -2432,7 +2492,18 @@ void Session::execInternal()
         case SDL_WINDOWEVENT:
             // Early handling of some events
             switch (event.window.event) {
+            case SDL_WINDOWEVENT_MOVED:
+            case SDL_WINDOWEVENT_SIZE_CHANGED:
+                if (isMenuOpen()) {
+                    updateMenuGeometry();
+                }
+                break;
             case SDL_WINDOWEVENT_FOCUS_LOST:
+                if (isMenuOpen()) {
+                    // The menu has the keyboard now, so the user is still here. Don't mute,
+                    // and don't replace the clipboard the user may be about to send.
+                    break;
+                }
                 if (m_Preferences->muteOnFocusLoss) {
                     m_AudioMuted = true;
                 }
@@ -2446,6 +2517,11 @@ void Session::execInternal()
             case SDL_WINDOWEVENT_FOCUS_GAINED:
                 if (m_Preferences->muteOnFocusLoss) {
                     m_AudioMuted = false;
+                }
+                if (isMenuOpen()) {
+                    // Changing to or from full screen, a click beside the menu or coming back
+                    // from another program gave the keyboard to the stream
+                    m_QuickMenuManager->activateMenu();
                 }
                 break;
             case SDL_WINDOWEVENT_LEAVE:
@@ -2659,9 +2735,17 @@ void Session::execInternal()
             break;
         case SDL_CONTROLLERBUTTONDOWN:
         case SDL_CONTROLLERBUTTONUP:
+        {
             presence.runCallbacks();
+
+            // The button that opens or closes the menu isn't also a button in the menu
+            const bool menuWasOpen = isMenuOpen();
             m_InputHandler->handleControllerButtonEvent(&event.cbutton);
+            if (menuWasOpen && isMenuOpen()) {
+                m_QuickMenuManager->handleControllerButton(event.cbutton);
+            }
             break;
+        }
 #if SDL_VERSION_ATLEAST(2, 0, 14)
         case SDL_CONTROLLERSENSORUPDATE:
             m_InputHandler->handleControllerSensorEvent(&event.csensor);
@@ -2690,9 +2774,15 @@ void Session::execInternal()
             m_InputHandler->handleTouchFingerEvent(&event.tfinger);
             break;
         }
+
+        // Any of these events may have changed what the tiles show
+        updateMenuTiles();
     }
 
 DispatchDeferredCleanup:
+    // The menu needs the window and the input handler to close
+    m_QuickMenuManager->hide();
+
     destroyMicrophoneCapture();
 
     // Uncapture the mouse and hide the window immediately,

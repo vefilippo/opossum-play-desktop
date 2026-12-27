@@ -222,6 +222,8 @@ SOURCES += \
     backend/speedtestclient.cpp \
     backend/speedtest.cpp \
     settings/artemissettings.cpp \
+    trial/trialfonts.cpp \
+    trial/trialmenuwindow.cpp \
     wm.cpp
 
 HEADERS += \
@@ -269,7 +271,9 @@ HEADERS += \
     backend/speedteststats.h \
     backend/speedtestclient.h \
     backend/speedtest.h \
-    settings/artemissettings.h
+    settings/artemissettings.h \
+    trial/trialfonts.h \
+    trial/trialmenuwindow.h
 
 # Platform-specific renderers and decoders
 ffmpeg {
@@ -433,10 +437,14 @@ macx {
     SOURCES += \
         streaming/video/ffmpeg-renderers/vt_base.mm \
         streaming/video/ffmpeg-renderers/vt_avsamplelayer.mm \
-        streaming/video/ffmpeg-renderers/vt_metal.mm
+        streaming/video/ffmpeg-renderers/vt_metal.mm \
+        trial/macfloat.mm \
+        trial/macgraphics.mm
 
     HEADERS += \
-        streaming/video/ffmpeg-renderers/vt.h
+        streaming/video/ffmpeg-renderers/vt.h \
+        trial/macfloat.h \
+        trial/macgraphics.h
 }
 soundio {
     message(libsoundio audio renderer selected)
@@ -481,7 +489,9 @@ wayland {
 
 RESOURCES += \
     resources.qrc \
-    qml.qrc
+    qml.qrc \
+    trial/kit.qrc \
+    trial/menu.qrc
 
 TRANSLATIONS += \
     languages/qml_zh_CN.ts \

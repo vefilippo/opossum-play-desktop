@@ -15,6 +15,7 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
       m_SwapMouseButtons(prefs.swapMouseButtons),
       m_ReverseScrollDirection(prefs.reverseScrollDirection),
       m_SwapFaceButtons(prefs.swapFaceButtons),
+      m_BackgroundGamepad(prefs.backgroundGamepad),
       m_MouseWasInVideoRegion(false),
       m_PendingMouseButtonsAllUpOnVideoRegionLeave(false),
       m_PointerRegionLockActive(false),
@@ -42,7 +43,7 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
     }
 
     // Allow gamepad input when the app doesn't have focus if requested
-    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, prefs.backgroundGamepad ? "1" : "0");
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, m_BackgroundGamepad ? "1" : "0");
 
 #if !SDL_VERSION_ATLEAST(2, 0, 15)
     // For older versions of SDL (2.0.14 and earlier), use SDL_HINT_GRAB_KEYBOARD
@@ -322,6 +323,13 @@ void SdlInputHandler::notifyMenuOpened()
     // Whether to capture the mouse again when the menu closes
     m_CaptureMouseAfterMenu = isCaptureActive();
 
+    // The pointer is for the menu now
+    setCaptureActive(false);
+
+    // The menu window takes the keyboard from ours, and SDL drops the controller's
+    // buttons when none of its windows has it
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+
     // The menu window may get the releases of what is held now, so release it here
     raiseAllKeys();
 
@@ -367,7 +375,9 @@ void SdlInputHandler::notifyMenuOpened()
 
 void SdlInputHandler::notifyMenuClosed()
 {
-    if (m_CaptureMouseAfterMenu && !isCaptureActive()) {
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, m_BackgroundGamepad ? "1" : "0");
+
+    if (m_CaptureMouseAfterMenu && !isCaptureActive() && SDL_GetKeyboardFocus() == m_Window) {
         setCaptureActive(true);
     }
 }
