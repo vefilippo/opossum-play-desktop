@@ -12,6 +12,25 @@
 #include <qt_windows.h>
 #endif
 
+// The menu's log lines, kept while a LogCapture exists
+static QStringList s_log;
+
+struct LogCapture
+{
+    static inline QtMessageHandler previous = nullptr;
+
+    static void handle(QtMsgType type, const QMessageLogContext& context, const QString& message)
+    {
+        if (type == QtInfoMsg && message.startsWith("OP-TRIAL menu ")) {
+            s_log << message;
+        }
+        previous(type, context, message);
+    }
+
+    LogCapture() { s_log.clear(); previous = qInstallMessageHandler(handle); }
+    ~LogCapture() { qInstallMessageHandler(previous); }
+};
+
 class TestMenu : public QObject
 {
     Q_OBJECT
@@ -78,6 +97,11 @@ private:
     QString focused() const { return root()->property("focusedItem").toString(); }
     bool expanded() const { return root()->property("expanded").toBool(); }
     static int bottomOf(const QRect& r) { return r.y() + r.height(); }
+
+    static int logged(const QString& pattern)
+    {
+        return s_log.filter(QRegularExpression("^OP-TRIAL menu " + pattern + "$")).size();
+    }
 
     // Delegates have no QObject parent in the menu, so findChild() can't see them
     static QQuickItem* find(QQuickItem* from, const QString& name)
@@ -158,6 +182,77 @@ private slots:
         QVERIFY(last && leave);
         QCOMPARE(last->mapToScene(QPointF(last->width(), 0)).x(), leave->mapToScene(QPointF(leave->width(), 0)).x());
         picture("one-row");
+    }
+
+    void logsSizesAtEveryOpening()
+    {
+        LogCapture capture;
+        openMenu(m_stream);
+        const QSize size = m_menu->view()->size();
+        const QString line = QString("stream 1280x720 menu %1x%2 dpr %3")
+                .arg(size.width()).arg(size.height()).arg(m_menu->view()->devicePixelRatio());
+        QCOMPARE(logged(QRegularExpression::escape(line)), 1);
+        m_menu->close();
+        openMenu(m_stream);
+        QCOMPARE(logged(QRegularExpression::escape(line)), 2);
+    }
+
+    void logsFirstFrameOncePerOpening()
+    {
+        LogCapture capture;
+        QSignalSpy frames(m_menu->view(), &QQuickWindow::frameSwapped);
+        for (int opening = 1; opening <= 2; opening++) {
+            openMenu(m_stream);
+            QTRY_COMPARE(logged("first frame ms \\d+"), opening);
+            // Later frames add nothing
+            const int before = frames.count();
+            m_menu->view()->update();
+            QTRY_VERIFY(frames.count() > before);
+            QCOMPARE(logged("first frame ms \\d+"), opening);
+            m_menu->close();
+        }
+        QCOMPARE(logged("closed without a frame"), 0);
+    }
+
+    void logsClosingWithoutAFrame()
+    {
+        LogCapture capture;
+        // No events are processed in between, so nothing can be drawn
+        m_menu->open(m_stream);
+        m_menu->close();
+        QCOMPARE(logged("closed without a frame"), 1);
+        QCOMPARE(logged("first frame ms \\d+"), 0);
+
+        // The next opening starts again
+        openMenu(m_stream);
+        QTRY_COMPARE(logged("first frame ms \\d+"), 1);
+        m_menu->close();
+        QCOMPARE(logged("closed without a frame"), 1);
+    }
+
+    void logsActiveChangesWhileOpen()
+    {
+        LogCapture capture;
+        openMenu(m_stream);
+        QVERIFY(QTest::qWaitForWindowActive(m_menu->view()));
+        QCOMPARE(logged("active 1"), 1);
+        QCOMPARE(logged("active 0"), 0);
+
+        QWindow other;
+        other.setGeometry(150, 150, 300, 200);
+        other.show();
+        other.requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(&other));
+        QTRY_COMPARE(logged("active 0"), 1);
+
+        m_menu->view()->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(m_menu->view()));
+        QTRY_COMPARE(logged("active 1"), 2);
+
+        // Losing the keyboard by closing is not reported
+        m_menu->close();
+        QTest::qWait(100);
+        QCOMPARE(logged("active 0"), 1);
     }
 
     void movesWithController()

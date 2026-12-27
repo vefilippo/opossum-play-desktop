@@ -83,6 +83,7 @@ TrialMenuWindow::TrialMenuWindow(QObject* parent)
 
     connect(m_view.get(), &QWindow::visibleChanged, this, &TrialMenuWindow::onVisibleChanged);
     connect(m_view.get(), &QQuickWindow::frameSwapped, this, &TrialMenuWindow::onFrameSwapped);
+    connect(m_view.get(), &QWindow::activeChanged, this, &TrialMenuWindow::onActiveChanged);
 
     QQuickItem* root = m_view->rootObject();
     if (root == nullptr) {
@@ -109,6 +110,7 @@ void TrialMenuWindow::open(const QRect& stream)
         return;
     }
 
+    m_sinceOpen.start();
     QMetaObject::invokeMethod(m_view->rootObject(), "reset");
     m_worstFocusMs = -1;
     m_sinceKeyPress.invalidate();
@@ -122,6 +124,8 @@ void TrialMenuWindow::open(const QRect& stream)
 #endif
 
     qInfo("OP-TRIAL menu open");
+    qInfo("OP-TRIAL menu stream %dx%d menu %dx%d dpr %g", m_stream.width(), m_stream.height(),
+          m_view->width(), m_view->height(), m_view->devicePixelRatio());
     m_view->show();
     m_view->raise();
     m_view->requestActivate();
@@ -250,9 +254,22 @@ bool TrialMenuWindow::eventFilter(QObject* watched, QEvent* event)
 
 void TrialMenuWindow::onFrameSwapped()
 {
+    if (m_sinceOpen.isValid()) {
+        qInfo("OP-TRIAL menu first frame ms %lld", static_cast<long long>(m_sinceOpen.elapsed()));
+        m_sinceOpen.invalidate();
+    }
     if (m_sinceKeyPress.isValid()) {
         m_worstFocusMs = qMax(m_worstFocusMs, m_sinceKeyPress.elapsed());
         m_sinceKeyPress.invalidate();
+    }
+}
+
+void TrialMenuWindow::onActiveChanged()
+{
+    // Closing takes the keyboard away too, which says nothing about the menu while open
+    if (isOpen() && m_view->isActive() != m_active) {
+        m_active = m_view->isActive();
+        qInfo("OP-TRIAL menu active %d", m_active ? 1 : 0);
     }
 }
 
@@ -263,6 +280,11 @@ void TrialMenuWindow::onVisibleChanged(bool visible)
         return;
     }
 
+    m_active = false;
+    if (m_sinceOpen.isValid()) {
+        qInfo("OP-TRIAL menu closed without a frame");
+        m_sinceOpen.invalidate();
+    }
     qInfo("OP-TRIAL menu closed");
     if (m_worstFocusMs >= 0) {
         qInfo("OP-TRIAL worst focus ms %lld", static_cast<long long>(m_worstFocusMs));

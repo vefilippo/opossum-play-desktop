@@ -51,6 +51,7 @@ protected:
 
 private slots:
     void place();
+    void onActiveChanged();
 
 private:
     void onVisibleChanged(bool visible);
@@ -60,5 +61,7 @@ private:
     QRect m_stream;
     QElapsedTimer m_sinceKeyPress; // valid while a key press waits for its frame
     qint64 m_worstFocusMs = -1;
+    QElapsedTimer m_sinceOpen; // valid while an opening waits for its first frame
+    bool m_active = false; // as last logged
     bool m_shortcutPressed = false; // pressed here, and not let go yet
 };

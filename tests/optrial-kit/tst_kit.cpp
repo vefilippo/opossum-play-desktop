@@ -9,14 +9,42 @@
 
 #include "trialfonts.h"
 
+static QStringList s_fontLines;
+static QtMessageHandler s_previousHandler = nullptr;
+
+static void keepFontLines(QtMsgType type, const QMessageLogContext& context, const QString& message)
+{
+    if (type == QtInfoMsg && message.startsWith("OP-TRIAL font ")) {
+        s_fontLines << message;
+    }
+    s_previousHandler(type, context, message);
+}
+
 class TestKit : public QObject
 {
     Q_OBJECT
 
 private slots:
+    // Must stay first: the fonts are loaded, and reported, only once in a process
     void fontsLoad()
     {
-        QVERIFY(loadTrialFonts());
+        s_previousHandler = qInstallMessageHandler(keepFontLines);
+        const bool loaded = loadTrialFonts();
+        const bool loadedAgain = loadTrialFonts();
+        qInstallMessageHandler(s_previousHandler);
+        QVERIFY(loaded);
+        QVERIFY(loadedAgain);
+
+        const QList<QPair<QString, int>> asked = {{"Figtree 400", QFont::Normal}, {"Figtree 500", QFont::Medium},
+                {"Figtree 700", QFont::Bold}, {"Bricolage Grotesque 600", QFont::DemiBold},
+                {"Bricolage Grotesque 800", QFont::ExtraBold}};
+        QStringList expected;
+        for (const auto& font : asked) {
+            const QString family = font.first.left(font.first.lastIndexOf(' '));
+            expected << QString("OP-TRIAL font %1 -> %2 weight %3").arg(font.first, family).arg(font.second);
+        }
+        QCOMPARE(s_fontLines, expected);
+
         for (int w : {QFont::Normal, QFont::Medium, QFont::Bold}) {
             QFont f("Figtree");
             f.setWeight(QFont::Weight(w));
