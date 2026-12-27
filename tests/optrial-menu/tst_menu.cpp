@@ -8,6 +8,10 @@
 
 #include "trialmenuwindow.h"
 
+#ifdef Q_OS_WIN
+#include <qt_windows.h>
+#endif
+
 class TestMenu : public QObject
 {
     Q_OBJECT
@@ -46,6 +50,28 @@ private:
         }
         press(SDL_CONTROLLER_BUTTON_A);
         QCOMPARE(expanded(), true);
+    }
+
+    // The physical Ctrl key, as Qt names it
+#ifdef Q_OS_MACOS
+    const Qt::KeyboardModifiers m_shortcut = Qt::MetaModifier | Qt::AltModifier | Qt::ShiftModifier;
+#else
+    const Qt::KeyboardModifiers m_shortcut = Qt::ControlModifier | Qt::AltModifier | Qt::ShiftModifier;
+#endif
+
+    void sendKey(bool down, int key, Qt::KeyboardModifiers modifiers, bool repeat = false, bool usBackslashPosition = false)
+    {
+        quint32 scanCode = 1, virtualKey = 1;
+        if (usBackslashPosition) {
+#ifdef Q_OS_MACOS
+            virtualKey = 0x2A;
+#else
+            scanCode = 0x2B;
+#endif
+        }
+        QKeyEvent event(down ? QEvent::KeyPress : QEvent::KeyRelease, key, modifiers,
+                        scanCode, virtualKey, 0, QString(), repeat);
+        QCoreApplication::sendEvent(root(), &event);
     }
 
     QObject* root() const { return m_menu->view()->rootObject(); }
@@ -230,6 +256,131 @@ private slots:
         QVERIFY(m_menu->isOpen());
         QCoreApplication::sendEvent(root(), &up);
         QVERIFY(!m_menu->isOpen());
+    }
+
+    void goBackGoesOneLevel()
+    {
+        QSignalSpy closed(m_menu, &TrialMenuWindow::closed);
+        m_menu->goBack();
+        QCOMPARE(closed.count(), 0);
+        openMenu(m_stream);
+        expand();
+        m_menu->goBack();
+        QCOMPARE(expanded(), false);
+        QVERIFY(m_menu->isOpen());
+        m_menu->goBack();
+        QVERIFY(!m_menu->isOpen());
+        QCOMPARE(closed.count(), 1);
+    }
+
+    void shortcutGoesOneLevel_data()
+    {
+        QTest::addColumn<int>("key");
+        QTest::addColumn<bool>("usBackslashPosition");
+        QTest::newRow("backslash") << int(Qt::Key_Backslash) << false;
+        QTest::newRow("bar, as Shift makes it") << int(Qt::Key_Bar) << false;
+        QTest::newRow("another symbol in the US backslash position") << int(Qt::Key_section) << true;
+    }
+
+    void shortcutGoesOneLevel()
+    {
+        QFETCH(int, key);
+        QFETCH(bool, usBackslashPosition);
+        QSignalSpy closed(m_menu, &TrialMenuWindow::closed);
+        openMenu(m_stream);
+        expand();
+
+        sendKey(true, key, m_shortcut, false, usBackslashPosition);
+        sendKey(false, key, m_shortcut, false, usBackslashPosition);
+        QCOMPARE(expanded(), false);
+        QVERIFY(m_menu->isOpen());
+
+        // The modifiers may be let go first
+        sendKey(true, key, m_shortcut, false, usBackslashPosition);
+        QVERIFY(m_menu->isOpen());
+        sendKey(false, key, Qt::NoModifier, false, usBackslashPosition);
+        QVERIFY(!m_menu->isOpen());
+        QCOMPARE(closed.count(), 1);
+    }
+
+    void shortcutFromTheWindow()
+    {
+        openMenu(m_stream);
+        QVERIFY(QTest::qWaitForWindowActive(m_menu->view()));
+        QTest::keyClick(m_menu->view(), Qt::Key_Bar, m_shortcut);
+        QVERIFY(!m_menu->isOpen());
+    }
+
+    void heldShortcutActsOnce()
+    {
+        openMenu(m_stream);
+        expand();
+        sendKey(true, Qt::Key_Bar, m_shortcut);
+        for (int i = 0; i < 5; i++) {
+            sendKey(false, Qt::Key_Bar, m_shortcut, true);
+            sendKey(true, Qt::Key_Bar, m_shortcut, true);
+        }
+        QCOMPARE(expanded(), true);
+        sendKey(false, Qt::Key_Bar, m_shortcut);
+        QCOMPARE(expanded(), false);
+        QVERIFY(m_menu->isOpen());
+    }
+
+    // The press that opened the menu went to SDL; its repeats and its release may arrive here
+    void openingShortcutDoesNotClose()
+    {
+        openMenu(m_stream);
+        sendKey(true, Qt::Key_Bar, m_shortcut, true);
+        sendKey(false, Qt::Key_Bar, m_shortcut);
+        QVERIFY(m_menu->isOpen());
+    }
+
+#ifdef Q_OS_WIN
+    // Qt reports the first repeat of a key it hasn't seen going down as a new press
+    void openingShortcutDoesNotCloseNative()
+    {
+        openMenu(m_stream);
+        QVERIFY(QTest::qWaitForWindowActive(m_menu->view()));
+        HWND window = reinterpret_cast<HWND>(m_menu->view()->winId());
+        const LPARAM position = 1 | (0x2B << 16);
+        const LPARAM wasDown = 0x40000000;
+        const LPARAM release = LPARAM(0xC0000000);
+        const WPARAM key = MapVirtualKeyW(0x2B, MAPVK_VSC_TO_VK);
+
+        // Only this thread sees these modifiers as held
+        BYTE before[256], held[256];
+        QVERIFY(GetKeyboardState(before));
+        memcpy(held, before, sizeof(held));
+        for (int modifier : {VK_CONTROL, VK_LCONTROL, VK_MENU, VK_LMENU, VK_SHIFT, VK_LSHIFT}) {
+            held[modifier] = 0x80;
+        }
+        QVERIFY(SetKeyboardState(held));
+        SendMessageW(window, WM_KEYDOWN, key, position | wasDown);
+        SendMessageW(window, WM_KEYUP, key, position | release);
+        QCoreApplication::processEvents(); // Qt queues key messages
+        bool openAfterRepeat = m_menu->isOpen();
+        SendMessageW(window, WM_KEYDOWN, key, position);
+        SendMessageW(window, WM_KEYUP, key, position | release);
+        QCoreApplication::processEvents(); // Qt queues key messages
+        bool openAfterPress = m_menu->isOpen();
+        SetKeyboardState(before);
+
+        QVERIFY(openAfterRepeat);
+        QVERIFY(!openAfterPress);
+    }
+#endif
+
+    void backslashAloneDoesNothing()
+    {
+        openMenu(m_stream);
+        expand();
+        for (Qt::KeyboardModifiers modifiers : {Qt::KeyboardModifiers(Qt::NoModifier),
+                                                m_shortcut & ~Qt::KeyboardModifiers(Qt::AltModifier)}) {
+            sendKey(true, Qt::Key_Backslash, modifiers, false, true);
+            sendKey(false, Qt::Key_Backslash, modifiers, false, true);
+        }
+        QCOMPARE(expanded(), true);
+        QVERIFY(m_menu->isOpen());
     }
 
     void ignoresReleaseWithoutPress()

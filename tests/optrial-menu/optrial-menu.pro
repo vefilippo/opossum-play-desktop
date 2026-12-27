@@ -15,7 +15,7 @@ RESOURCES += $$PWD/../../app/trial/menu.qrc
 
 win32 {
     INCLUDEPATH += $$PWD/../../libs/windows/include $$PWD/../../libs/windows/include/x64
-    LIBS += -L$$PWD/../../libs/windows/lib/x64 -lSDL2
+    LIBS += -L$$PWD/../../libs/windows/lib/x64 -lSDL2 -luser32
     # Work around a conflict with math.h inclusion between SDL and Qt 6
     DEFINES += _USE_MATH_DEFINES
 }

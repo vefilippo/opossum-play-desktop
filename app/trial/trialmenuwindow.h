@@ -23,6 +23,10 @@ public:
     void open(const QRect& stream);
     bool isOpen() const;
 
+    // One level back: from expanded to one row, from one row to closed.
+    // For the shortcut or controller combination when it arrives through SDL.
+    void goBack();
+
     // Keeps the menu in place when the stream window moves or changes size
     void setStreamRect(const QRect& stream);
 
@@ -55,4 +59,5 @@ private:
     QRect m_stream;
     QElapsedTimer m_sinceKeyPress; // valid while a key press waits for its frame
     qint64 m_worstFocusMs = -1;
+    bool m_shortcutPressed = false; // pressed here, and not let go yet
 };
