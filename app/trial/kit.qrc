@@ -1,0 +1,11 @@
+<RCC>
+    <qresource prefix="/trial">
+        <file>TrialKit.qml</file>
+        <file alias="no_app_image.png">../res/no_app_image.png</file>
+        <file alias="fonts/Figtree-Regular.ttf">../res/fonts/Figtree-Regular.ttf</file>
+        <file alias="fonts/Figtree-Medium.ttf">../res/fonts/Figtree-Medium.ttf</file>
+        <file alias="fonts/Figtree-Bold.ttf">../res/fonts/Figtree-Bold.ttf</file>
+        <file alias="fonts/BricolageGrotesque-SemiBold.ttf">../res/fonts/BricolageGrotesque-SemiBold.ttf</file>
+        <file alias="fonts/BricolageGrotesque-ExtraBold.ttf">../res/fonts/BricolageGrotesque-ExtraBold.ttf</file>
+    </qresource>
+</RCC>
