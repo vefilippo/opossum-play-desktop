@@ -1,0 +1,66 @@
+<style>
+@font-face{font-family:Bric;font-weight:600;src:url(/files/bricolage-grotesque-latin-600-normal.woff2)}
+@font-face{font-family:Bric;font-weight:800;src:url(/files/bricolage-grotesque-latin-800-normal.woff2)}
+@font-face{font-family:Fig;font-weight:400;src:url(/files/figtree-latin-400-normal.woff2)}
+@font-face{font-family:Fig;font-weight:700;src:url(/files/figtree-latin-700-normal.woff2)}
+.scroll{overflow-x:auto;margin-bottom:34px}
+.game{position:relative;min-width:960px;height:620px;background:#15302B;border-radius:8px;overflow:hidden;color:#FBF4E9;font:400 15px/1.35 Fig,sans-serif;text-align:left}
+.game *{box-sizing:border-box}
+.hill{position:absolute;border-radius:50%}
+.card{position:absolute;left:50%;bottom:24px;width:900px;margin-left:-450px;background:#2A172A;border:1px solid #55354F;border-radius:20px;padding:18px}
+.t{font:800 22px/1.1 Bric,sans-serif;letter-spacing:-.02em}
+.mut{color:#C4B2BD;font-size:14px}
+.sec{font:600 16px/1.2 Bric,sans-serif;margin:0 0 8px}
+.head{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.btn{border:1px solid #8E7A88;border-radius:99px;padding:9px 16px;font-weight:700;white-space:nowrap}
+.btn.go{background:#F2A33A;border-color:#F2A33A;color:#1D0F1D}
+.tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.tile{background:#3B1F3A;border-radius:14px;padding:12px 14px;min-height:66px}
+.tile.f{outline:3px solid #F2A33A}
+.tile b{display:block;margin-bottom:2px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#F2A33A;margin-right:7px}
+.more{display:grid;grid-template-columns:1fr 1fr 1.15fr;gap:22px;border-top:1px solid #55354F;margin-top:16px;padding-top:16px}
+.r{display:flex;justify-content:space-between;padding:6px 0;font-weight:700}
+.r span{color:#C4B2BD;font-weight:400;font-variant-numeric:tabular-nums}
+</style>
+<h2>The combined menu</h2>
+<p class="subtitle">It opens as one row. "More" makes it grow upwards.</p>
+
+<h3>1. When you open it</h3>
+<div class="scroll"><div class="game" style="height:480px">
+ <div class="hill" style="width:700px;height:500px;background:#1F4A3D;left:-120px;top:230px"></div>
+ <div class="hill" style="width:800px;height:500px;background:#2B6350;left:320px;top:300px"></div>
+ <div class="hill" style="width:90px;height:90px;background:#E9C46A;left:210px;top:60px"></div>
+ <div class="card">
+  <div class="head"><div><div class="t">Star Courier</div><div class="mut"><i class="dot"></i>Living-room PC</div></div><span style="flex:1"></span><span class="btn go">Leave session</span></div>
+  <div class="tiles">
+   <div class="tile f"><b>Microphone</b><span class="mut">On</span></div>
+   <div class="tile"><b>Mouse</b><span class="mut">For games</span></div>
+   <div class="tile"><b>Full screen</b><span class="mut">On</span></div>
+   <div class="tile"><b>Stats</b><span class="mut">Off</span></div>
+   <div class="tile"><b>More &#9652;</b><span class="mut">Clipboard, PC&hellip;</span></div>
+  </div>
+ </div>
+</div></div>
+
+<h3>2. After "More"</h3>
+<div class="scroll"><div class="game">
+ <div class="hill" style="width:700px;height:500px;background:#1F4A3D;left:-120px;top:330px"></div>
+ <div class="hill" style="width:800px;height:500px;background:#2B6350;left:320px;top:420px"></div>
+ <div class="hill" style="width:90px;height:90px;background:#E9C46A;left:210px;top:60px"></div>
+ <div class="card">
+  <div class="head"><div><div class="t">Star Courier</div><div class="mut"><i class="dot"></i>Living-room PC</div></div><span style="flex:1"></span><span class="btn">Quit game and close</span><span class="btn go">Leave session</span></div>
+  <div class="tiles">
+   <div class="tile"><b>Microphone</b><span class="mut">On</span></div>
+   <div class="tile"><b>Mouse</b><span class="mut">For games</span></div>
+   <div class="tile"><b>Full screen</b><span class="mut">On</span></div>
+   <div class="tile"><b>Stats</b><span class="mut">Off</span></div>
+   <div class="tile f"><b>Less &#9662;</b><span class="mut">Back to one row</span></div>
+  </div>
+  <div class="more">
+   <div><div class="sec">Clipboard</div><div class="r">Copy from the PC</div><div class="r">Send mine to the PC</div></div>
+   <div><div class="sec">PC commands</div><div class="r">Restart the PC</div><div class="r">Night mode</div><div class="mut">Set up in Apollo on this PC</div></div>
+   <div><div class="sec">Shortcuts <span class="mut">Ctrl+Alt+Shift +</span></div><div class="r">Mute microphone<span>K</span></div><div class="r">Paste my text<span>V</span></div><div class="r">Release mouse and keys<span>Z</span></div><div class="r">Leave session<span>Q</span></div></div>
+  </div>
+ </div>
+</div></div>

@@ -1,0 +1,91 @@
+<style>
+@font-face{font-family:Bric;font-weight:600;src:url(/files/bricolage-grotesque-latin-600-normal.woff2)}
+@font-face{font-family:Bric;font-weight:800;src:url(/files/bricolage-grotesque-latin-800-normal.woff2)}
+@font-face{font-family:Fig;font-weight:400;src:url(/files/figtree-latin-400-normal.woff2)}
+@font-face{font-family:Fig;font-weight:700;src:url(/files/figtree-latin-700-normal.woff2)}
+.op-pick{border:3px solid transparent;border-radius:16px;padding:12px;margin:0 0 36px;cursor:pointer}
+.op-pick.selected{border-color:#F2A33A}
+.op-pick>h3{margin:0 0 4px}.op-pick>p{margin:0 0 12px}
+.win{background:#1D0F1D;color:#FBF4E9;font:400 15px/1.4 Fig,sans-serif;border-radius:8px;overflow:hidden;border:1px solid #55354F;text-align:left;min-width:900px}
+.win *{box-sizing:border-box}
+.scroll{overflow-x:auto}
+.tb{display:flex;justify-content:space-between;height:30px;background:#120912;color:#C4B2BD;font-size:12px;align-items:center;padding:0 14px}
+.top{display:flex;align-items:center;justify-content:space-between;padding:14px 28px;border-bottom:1px solid #55354F}
+.top img{height:36px;display:block}
+.pill{display:inline-flex;align-items:center;gap:8px;border:1px solid #8E7A88;border-radius:99px;padding:8px 16px;font-weight:700;font-size:14px;color:#FBF4E9;white-space:nowrap}
+.pill.go{background:#F2A33A;border-color:#F2A33A;color:#1D0F1D}
+.row{display:flex;gap:10px;align-items:center}
+.h1{font:800 28px/1.05 Bric,sans-serif;letter-spacing:-.02em}
+.h2{font:600 21px/1.1 Bric,sans-serif;letter-spacing:-.02em}
+.mut{color:#C4B2BD;font-size:14px}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#F2A33A;margin-right:7px}
+.dot.off{background:none;border:2px solid #8E7A88}
+.pc{background:#2A172A;border:1px solid #55354F;border-radius:20px;padding:16px 18px;display:flex;gap:14px;align-items:center;min-width:0}
+.pc.on{background:#3B1F3A;border:3px solid #F2A33A}
+.pc .n{font:600 20px/1.15 Bric,sans-serif}
+.pc .dots{margin-left:auto;color:#C4B2BD;font-size:22px;align-self:flex-start;line-height:1}
+.art{border-radius:14px;aspect-ratio:3/4;border:1px solid #55354F;display:flex;align-items:flex-end;justify-content:center;padding-bottom:14px}
+.art.on{border:3px solid #F2A33A}
+.gn{font-weight:700;margin-top:8px}
+.gA{display:grid;grid-template-columns:repeat(6,1fr);gap:16px;margin-top:14px}
+.gB{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin-top:18px}
+</style>
+
+<h2>How should the home screen be laid out?</h2>
+<p class="subtitle">Same content, two arrangements. Click the one you prefer. Game covers are placeholders; the app shows the real artwork.</p>
+
+<div class="options" style="display:block">
+<div class="option op-pick" style="display:block" data-choice="A - like the web version" onclick="toggleSelect(this)">
+<h3>A. Like the web version: PCs on top, games below</h3>
+<p>One product, one layout. With many games you scroll down.</p>
+<div class="scroll"><div class="win">
+ <div class="tb"><span>Opossum Play</span><span>&#8211;&nbsp;&nbsp;&#9633;&nbsp;&nbsp;&#10005;</span></div>
+ <div class="top"><img src="/files/lockup-opossum-play-small-on-dark.svg" alt="opossum.play"><span class="pill">Settings</span></div>
+ <div style="padding:22px 28px 26px">
+  <div class="row" style="justify-content:space-between"><span class="h1">Your consoles</span><span class="pill">+ Add a console</span></div>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:14px 0 24px">
+   <div class="pc on"><div><div class="n">Living-room PC</div><div class="mut"><i class="dot"></i>Online &middot; Star Courier is running</div></div><span class="dots">&#8943;</span></div>
+   <div class="pc"><div><div class="n">Game VM</div><div class="mut"><i class="dot"></i>Online</div></div><span class="dots">&#8943;</span></div>
+   <div class="pc"><div><div class="n">Office PC</div><div class="mut"><i class="dot off"></i>No signal. I'm playing dead.</div></div><span class="pill" style="margin-left:auto">Wake</span></div>
+  </div>
+  <span class="h2">On Living-room PC</span>
+  <div class="gA">
+   <div><div class="art on" style="background:#5A40B8"><span class="pill go">&#9654; Resume</span></div><div class="gn">Star Courier</div></div>
+   <div><div class="art" style="background:#7A4A12"></div><div class="gn">Desktop</div></div>
+   <div><div class="art" style="background:#23507A"></div><div class="gn">Steam Big Picture</div></div>
+   <div><div class="art" style="background:#8E3350"></div><div class="gn">Hollow Lantern</div></div>
+   <div><div class="art" style="background:#76702A"></div><div class="gn">Kart Rally Deluxe</div></div>
+   <div><div class="art" style="background:#8E5F40"></div><div class="gn">Puzzle Garden</div></div>
+  </div>
+ </div>
+</div></div>
+</div>
+
+<div class="option op-pick" style="display:block" data-choice="B - desktop: PCs at the side" onclick="toggleSelect(this)">
+<h3>B. Made for desktop: PCs at the side, games fill the window</h3>
+<p>Bigger covers, and your PCs stay in view while you scroll. Matches the Settings sidebar, but differs from the web version.</p>
+<div class="scroll"><div class="win">
+ <div class="tb"><span>Opossum Play</span><span>&#8211;&nbsp;&nbsp;&#9633;&nbsp;&nbsp;&#10005;</span></div>
+ <div style="display:flex">
+  <div style="width:270px;flex:none;border-right:1px solid #55354F;padding:20px 16px;display:flex;flex-direction:column;gap:10px">
+   <img src="/files/lockup-opossum-play-small-on-dark.svg" alt="opossum.play" style="width:190px;margin:0 0 14px 4px">
+   <div class="pc on" style="border-radius:14px;padding:12px 14px"><div><div class="n" style="font-size:18px">Living-room PC</div><div class="mut"><i class="dot"></i>Star Courier is running</div></div></div>
+   <div class="pc" style="border-radius:14px;padding:12px 14px"><div><div class="n" style="font-size:18px">Game VM</div><div class="mut"><i class="dot"></i>Online</div></div></div>
+   <div class="pc" style="border-radius:14px;padding:12px 14px"><div><div class="n" style="font-size:18px">Office PC</div><div class="mut"><i class="dot off"></i>I'm playing dead.</div></div></div>
+   <span class="pill" style="justify-content:center">+ Add a console</span>
+   <span style="flex:1"></span>
+   <span class="pill" style="justify-content:center">Settings</span>
+  </div>
+  <div style="flex:1;padding:22px 28px 26px">
+   <div class="row" style="justify-content:space-between"><div><div class="h1">Living-room PC</div><div class="mut" style="margin-top:6px">Online &middot; 6 games</div></div><div class="row"><span class="pill">Test connection</span><span class="pill">&#8943;</span></div></div>
+   <div class="gB">
+    <div><div class="art on" style="background:#5A40B8"><span class="pill go">&#9654; Resume</span></div><div class="gn">Star Courier</div></div>
+    <div><div class="art" style="background:#7A4A12"></div><div class="gn">Desktop</div></div>
+    <div><div class="art" style="background:#23507A"></div><div class="gn">Steam Big Picture</div></div>
+    <div><div class="art" style="background:#8E3350"></div><div class="gn">Hollow Lantern</div></div>
+   </div>
+  </div>
+ </div>
+</div></div>
+</div>
+</div>

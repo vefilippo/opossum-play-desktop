@@ -1,0 +1,112 @@
+<style>
+@font-face{font-family:Bric;font-weight:600;src:url(/files/bricolage-grotesque-latin-600-normal.woff2)}
+@font-face{font-family:Bric;font-weight:800;src:url(/files/bricolage-grotesque-latin-800-normal.woff2)}
+@font-face{font-family:Fig;font-weight:400;src:url(/files/figtree-latin-400-normal.woff2)}
+@font-face{font-family:Fig;font-weight:700;src:url(/files/figtree-latin-700-normal.woff2)}
+.scroll{overflow-x:auto}
+.win{background:#1D0F1D;color:#FBF4E9;font:400 15px/1.35 Fig,sans-serif;border-radius:8px;overflow:hidden;border:1px solid #55354F;text-align:left;min-width:940px}
+.win *{box-sizing:border-box}
+.tb{display:flex;justify-content:space-between;height:30px;background:#120912;color:#C4B2BD;font-size:12px;align-items:center;padding:0 14px}
+.top{display:flex;align-items:center;gap:14px;padding:14px 24px;border-bottom:1px solid #55354F}
+.back{width:40px;height:40px;border:1px solid #8E7A88;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:20px}
+.h1{font:800 26px/1.05 Bric,sans-serif;letter-spacing:-.02em}
+.h2{font:600 22px/1.1 Bric,sans-serif;letter-spacing:-.02em;margin-bottom:4px}
+.mut{color:#C4B2BD;font-size:14px}
+.nav{width:230px;flex:none;border-right:1px solid #55354F;padding:18px 14px}
+.nav button{display:block;width:100%;text-align:left;background:none;border:0;border-left:3px solid transparent;color:#FBF4E9;font:700 15px Fig,sans-serif;padding:12px;border-radius:12px;cursor:pointer;margin-bottom:2px}
+.nav button:hover{background:#2A172A}
+.nav button.on{background:#3B1F3A;border-left-color:#F2A33A}
+.nav button:focus-visible{outline:3px solid #F2A33A}
+.main{flex:1;padding:22px 28px;min-height:640px}
+.card{background:#2A172A;border:1px solid #55354F;border-radius:20px;padding:4px 22px;margin-top:14px}
+.row{display:flex;align-items:center;gap:20px;padding:12px 0;border-top:1px solid #55354F}
+.row:first-child{border-top:0}
+.row>div:first-child{flex:1}.row b{display:block}
+.sw{width:44px;height:24px;border-radius:99px;border:1px solid #8E7A88;background:#1D0F1D;position:relative;flex:none}
+.sw:after{content:"";position:absolute;width:16px;height:16px;border-radius:50%;background:#C4B2BD;left:3px;top:3px}
+.sw.on{background:#F2A33A;border-color:#F2A33A}.sw.on:after{left:23px;background:#1D0F1D}
+.seg{display:flex;background:#1D0F1D;border-radius:12px;padding:4px;flex:none}
+.seg span{padding:7px 13px;border-radius:9px;font-weight:700;font-size:14px}
+.seg .on{background:#F2A33A;color:#1D0F1D}
+.btn{border:1px solid #8E7A88;border-radius:99px;padding:8px 16px;font-weight:700;font-size:14px;flex:none}
+.sel{border:1px solid #8E7A88;border-radius:12px;padding:8px 14px;background:#1D0F1D;flex:none}
+.bar{width:210px;height:8px;border-radius:9px;background:#1D0F1D;border:1px solid #8E7A88;position:relative;flex:none}
+.bar i{position:absolute;left:0;top:0;bottom:0;background:#F2A33A;border-radius:9px}
+</style>
+<h2>Settings</h2>
+<p class="subtitle">Click the groups on the left: all seven are filled in. The switches and values are examples and don't respond.</p>
+<div class="scroll"><div class="win">
+ <div class="tb"><span>Opossum Play</span><span>&#8211;&nbsp;&nbsp;&#9633;&nbsp;&nbsp;&#10005;</span></div>
+ <div class="top"><span class="back">&#8249;</span><span class="h1">Settings</span><span class="mut">on this device</span><span style="flex:1"></span><span class="mut">Changes save by themselves</span></div>
+ <div style="display:flex"><div class="nav" id="opnav"></div><div class="main" id="opmain"></div></div>
+</div></div>
+<script>
+(function(){
+var S=function(v){return '<i class="sw'+(v?' on':'')+'"></i>'},
+G=function(a,n){return '<div class="seg">'+a.map(function(x,i){return '<span'+(i===n?' class="on"':'')+'>'+x+'</span>'}).join('')+'</div>'},
+D=function(t){return '<span class="sel">'+t+' &#9662;</span>'},
+B=function(t){return '<span class="btn">'+t+'</span>'},
+L=function(p,t){return '<div class="bar"><i style="width:'+p+'%"></i></div>'+(t?'<span class="sel">'+t+'</span>':'')};
+var P=[
+["Picture","Higher numbers look sharper but need a faster connection.",[[
+["Resolution","Native matches the screen you're on.",G(["Native","720p","1080p","1440p","4K","Custom"],2)],
+["Frames per second","60 is smooth for most games.",G(["30","60","Screen's","Custom"],1)],
+["Bitrate","Lower it if the picture stutters.",L(25,"20 Mbps")+B("Test connection")],
+["Window","How the game opens on this screen.",G(["Full screen","Borderless","Window"],0)],
+["HDR","Only on HDR screens, with a game that supports it.",S(0)]],[
+["V-Sync","Off lowers the delay, but the picture can tear.",S(1)],
+["Frame pacing","Smooths out small stutters.",S(0)],
+["Virtual display","The PC creates a screen just for this stream. Needs Apollo.",S(0)],
+["Resolution scaling","Renders at another size, then fits it to your screen. Needs Apollo.",S(0)]]]],
+["Sound and microphone","",[[
+["Speakers","",G(["Stereo","5.1","7.1"],0)],
+["Silence the PC's own speakers","Restart the game for this to take effect.",S(1)],
+["Mute when another window is in front","",S(0)]],[
+["Send my microphone","The PC needs an Apollo version that supports it.",S(1)],
+["Microphone","",D("System default")],
+["Level","Say something: the bar should move.",L(55)]]]],
+["Mouse and keyboard","",[[
+["Mouse is for","Desktop leaves your cursor free, without locking it to the game.",G(["Games","Desktop"],0)],
+["Send shortcuts like Alt+Tab to the PC","",G(["Never","In full screen","Always"],1)],
+["Swap left and right buttons","",S(0)],
+["Reverse scrolling","",S(0)],
+["Use the touchscreen as a trackpad","",S(1)]]]],
+["Controller","",[[
+["Swap A/B and X/Y","For Nintendo-style controllers.",S(0)],
+["Hold Start to move the mouse","",S(1)],
+["Keep working when another window is in front","",S(0)],
+["Always show one controller to the PC","For games that need one before they start.",S(0)]]]],
+["Consoles and sharing","Your PCs, the clipboard, and your other devices.",[[
+["Find PCs on this network","",S(1)],
+["Adjust game settings for streaming","",S(1)],
+["Close the game when I leave","You lose anything you haven't saved.",S(0)],
+["Warn me if the network blocks streaming","",S(1)]],[
+["Share the clipboard","While you play, with PCs running Apollo.",S(1)],
+["Text only","",S(1)],
+["Largest size","",D("1 MB")],
+["Tell me when something is copied","",S(1)]],[
+["Set up another device","Save a file that lets it connect without a PIN. Keep the file private.",B("Export&hellip;")+B("Import&hellip;")]]]],
+["App","",[[
+["Language","",D("Automatic")],
+["Open the app","",G(["In a window","Maximised","Full screen"],0)],
+["Keep the screen awake while playing","",S(1)],
+["Show the game on Discord","",S(0)]],[
+["Warn me when the connection is poor","",S(1)],
+["Warn me about settings that may not work","",S(1)],
+["Show stats while playing","",S(0)]]]],
+["Advanced","Change these only if something goes wrong.",[[
+["Video decoder","",G(["Automatic","Hardware","Software"],0)],
+["Video codec","",G(["Automatic","H.264","HEVC","AV1"],0)],
+["Renderer","",D("Automatic")],
+["Full colour (YUV 4:4:4)","Sharper text. Experimental.",S(0)],
+["Allow very high bitrates","Experimental.",S(0)]]]]];
+var nav=document.getElementById('opnav'),main=document.getElementById('opmain');
+function show(n){
+ Array.prototype.forEach.call(nav.children,function(b,i){b.className=i===n?'on':''});
+ var p=P[n];
+ main.innerHTML='<div class="h2">'+p[0]+'</div><div class="mut">'+p[1]+'</div>'+p[2].map(function(c){return '<div class="card">'+c.map(function(r){return '<div class="row"><div><b>'+r[0]+'</b><span class="mut">'+r[1]+'</span></div>'+r[2]+'</div>'}).join('')+'</div>'}).join('');
+}
+P.forEach(function(p,i){var b=document.createElement('button');b.type='button';b.textContent=p[0];b.onclick=function(){show(i)};nav.appendChild(b)});
+show(0);
+})();
+</script>
