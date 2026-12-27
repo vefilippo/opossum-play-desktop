@@ -161,6 +161,46 @@ NvPairingManager::verifySignature(const QByteArray& data, const QByteArray& sign
     return result > 0;
 }
 
+bool
+NvPairingManager::isSelfSigned(const QByteArray& certificate)
+{
+    BIO* bio = BIO_new_mem_buf(certificate.data(), -1);
+    THROW_BAD_ALLOC_IF_NULL(bio);
+
+    X509* cert = PEM_read_bio_X509(bio, nullptr, nullptr, nullptr);
+    BIO_free_all(bio);
+    if (cert == nullptr)
+    {
+        return false;
+    }
+
+    EVP_PKEY* pubKey = X509_get_pubkey(cert);
+    const bool result = pubKey != nullptr && X509_verify(cert, pubKey) == 1;
+
+    EVP_PKEY_free(pubKey);
+    X509_free(cert);
+
+    return result;
+}
+
+void
+NvPairingManager::giveUp()
+{
+    // Apollo and Sunshine don't know "unpair", but drop the attempt when its secret is too short
+    for (const auto& request : {qMakePair(QString("pair"), QString("devicename=roth&updateState=1&clientpairingsecret=00")),
+                                qMakePair(QString("unpair"), QString())})
+    {
+        try
+        {
+            m_Http.openConnectionToString(m_Http.m_BaseUrlHttp, request.first, request.second, REQUEST_TIMEOUT_MS);
+        }
+        catch (const std::exception&)
+        {
+            // Why the pairing ended matters more
+        }
+    }
+}
+
 QByteArray
 NvPairingManager::signMessage(const QByteArray& message)
 {
@@ -188,9 +228,10 @@ NvPairingManager::saltPin(const QByteArray& salt, QString pin)
 }
 
 NvPairingManager::PairState
-NvPairingManager::pair(QString appVersion, QString pin, QSslCertificate& serverCert)
+NvPairingManager::pair(QString appVersion, QString pin, QSslCertificate& serverCert, const QString* otpPassphrase)
 {
-    int serverMajorVersion = NvHTTP::parseQuad(appVersion).at(0);
+    const QVector<int> version = NvHTTP::parseQuad(appVersion);
+    int serverMajorVersion = version.isEmpty() ? 7 : version.at(0);
     qInfo() << "Pairing with server generation:" << serverMajorVersion;
 
     QCryptographicHash::Algorithm hashAlgo;
@@ -211,14 +252,47 @@ NvPairingManager::pair(QString appVersion, QString pin, QSslCertificate& serverC
     QByteArray salt = generateRandomBytes(16);
     QByteArray saltedPin = saltPin(salt, pin);
 
-    QByteArray aesKey = QCryptographicHash::hash(saltedPin, hashAlgo).constData();
+    QByteArray aesKey = QCryptographicHash::hash(saltedPin, hashAlgo);
     aesKey.truncate(16);
 
-    QString getCert = m_Http.openConnectionToString(m_Http.m_BaseUrlHttp,
-                                                    "pair",
-                                                    "devicename=roth&updateState=1&phrase=getservercert&salt=" +
-                                                    salt.toHex() + "&clientcert=" + IdentityManager::get()->getCertificate().toHex(),
-                                                    0);
+    QString deviceName = "roth";
+    QString otpAuth;
+    if (otpPassphrase)
+    {
+        deviceName = QSysInfo::machineHostName();
+        if (deviceName.isEmpty())
+        {
+            deviceName = "Pheme";
+        }
+        otpAuth = "&otpauth=" + QCryptographicHash::hash((pin + salt.toHex() + *otpPassphrase).toUtf8(),
+                                                         QCryptographicHash::Sha256).toHex().toUpper();
+    }
+
+    QString getCert;
+    try
+    {
+        // Without a one-time password the PC answers once the PIN is typed there
+        getCert = m_Http.openConnectionToString(m_Http.m_BaseUrlHttp,
+                                                "pair",
+                                                "devicename=" + deviceName + "&updateState=1&phrase=getservercert&salt=" +
+                                                salt.toHex() + "&clientcert=" + IdentityManager::get()->getCertificate().toHex() + otpAuth,
+                                                otpPassphrase ? REQUEST_TIMEOUT_MS : 0);
+    }
+    catch (const QtNetworkReplyException& e)
+    {
+        // A PC that doesn't know one-time passwords waits for a PIN that is typed there
+        if (otpPassphrase && e.getError() == QNetworkReply::TimeoutError)
+        {
+            return PairState::OTP_NOT_AVAILABLE;
+        }
+        throw;
+    }
+    // Before the status: Apollo can say 200 here, too
+    if (otpPassphrase && getCert.contains("status_message=\"OTP auth not available.\""))
+    {
+        giveUp();
+        return PairState::OTP_NOT_ACTIVE;
+    }
     NvHTTP::verifyResponseStatus(getCert);
     if (NvHTTP::getXmlString(getCert, "paired") != "1")
     {
@@ -230,16 +304,27 @@ NvPairingManager::pair(QString appVersion, QString pin, QSslCertificate& serverC
     if (serverCertStr == nullptr)
     {
         qCritical() << "Server likely already pairing";
-        m_Http.openConnectionToString(m_Http.m_BaseUrlHttp, "unpair", nullptr, REQUEST_TIMEOUT_MS);
+        giveUp();
         return PairState::ALREADY_IN_PROGRESS;
     }
 
     QSslCertificate unverifiedServerCert = QSslCertificate(serverCertStr);
     if (unverifiedServerCert.isNull()) {
-        Q_ASSERT(!unverifiedServerCert.isNull());
-
         qCritical() << "Failed to parse plaincert";
-        m_Http.openConnectionToString(m_Http.m_BaseUrlHttp, "unpair", nullptr, REQUEST_TIMEOUT_MS);
+        giveUp();
+        return PairState::FAILED;
+    }
+
+    // From here on the certificate that will be kept, whatever else the answer holds
+    serverCertStr = unverifiedServerCert.toPem();
+
+    // The proof below covers the signature of the certificate, but not its key. Without this, somebody in between
+    // could put the signature of the PC's certificate under their own key and pass on the rest.
+    // PIN pairing also accepts PCs whose certificate is signed by another one.
+    if (otpPassphrase && !isSelfSigned(serverCertStr))
+    {
+        qCritical() << "The PC's certificate isn't signed with its own key";
+        giveUp();
         return PairState::FAILED;
     }
 
@@ -258,11 +343,26 @@ NvPairingManager::pair(QString appVersion, QString pin, QSslCertificate& serverC
     if (NvHTTP::getXmlString(challengeXml, "paired") != "1")
     {
         qCritical() << "Failed pairing at stage #2";
-        m_Http.openConnectionToString(m_Http.m_BaseUrlHttp, "unpair", nullptr, REQUEST_TIMEOUT_MS);
+        giveUp();
         return PairState::FAILED;
     }
 
-    QByteArray challengeResponseData = decrypt(m_Http.getXmlStringFromHex(challengeXml, "challengeresponse"), aesKey);
+    QByteArray encryptedResponse = m_Http.getXmlStringFromHex(challengeXml, "challengeresponse");
+    if (encryptedResponse.size() % 16 != 0)
+    {
+        qCritical() << "The PC's answer to the challenge isn't whole";
+        giveUp();
+        return PairState::FAILED;
+    }
+    QByteArray challengeResponseData = decrypt(encryptedResponse, aesKey);
+    // The PC's hash and its own challenge
+    if (challengeResponseData.size() < hashLength + 16)
+    {
+        qCritical() << "The PC's answer to the challenge is too short";
+        giveUp();
+        return PairState::FAILED;
+    }
+
     QByteArray clientSecretData = generateRandomBytes(16);
     QByteArray challengeResponse;
     QByteArray serverResponse(challengeResponseData.data(), hashLength);
@@ -293,7 +393,7 @@ NvPairingManager::pair(QString appVersion, QString pin, QSslCertificate& serverC
     if (NvHTTP::getXmlString(respXml, "paired") != "1")
     {
         qCritical() << "Failed pairing at stage #3";
-        m_Http.openConnectionToString(m_Http.m_BaseUrlHttp, "unpair", nullptr, REQUEST_TIMEOUT_MS);
+        giveUp();
         return PairState::FAILED;
     }
 
@@ -306,7 +406,7 @@ NvPairingManager::pair(QString appVersion, QString pin, QSslCertificate& serverC
                          serverCertStr))
     {
         qCritical() << "MITM detected";
-        m_Http.openConnectionToString(m_Http.m_BaseUrlHttp, "unpair", nullptr, REQUEST_TIMEOUT_MS);
+        giveUp();
         return PairState::FAILED;
     }
 
@@ -317,7 +417,7 @@ NvPairingManager::pair(QString appVersion, QString pin, QSslCertificate& serverC
     if (QCryptographicHash::hash(expectedResponseData, hashAlgo) != serverResponse)
     {
         qCritical() << "Incorrect PIN";
-        m_Http.openConnectionToString(m_Http.m_BaseUrlHttp, "unpair", nullptr, REQUEST_TIMEOUT_MS);
+        giveUp();
         return PairState::PIN_WRONG;
     }
 
@@ -334,7 +434,7 @@ NvPairingManager::pair(QString appVersion, QString pin, QSslCertificate& serverC
     if (NvHTTP::getXmlString(secretRespXml, "paired") != "1")
     {
         qCritical() << "Failed pairing at stage #4";
-        m_Http.openConnectionToString(m_Http.m_BaseUrlHttp, "unpair", nullptr, REQUEST_TIMEOUT_MS);
+        giveUp();
         return PairState::FAILED;
     }
 
@@ -346,7 +446,7 @@ NvPairingManager::pair(QString appVersion, QString pin, QSslCertificate& serverC
     if (NvHTTP::getXmlString(pairChallengeXml, "paired") != "1")
     {
         qCritical() << "Failed pairing at stage #5";
-        m_Http.openConnectionToString(m_Http.m_BaseUrlHttp, "unpair", nullptr, REQUEST_TIMEOUT_MS);
+        giveUp();
         return PairState::FAILED;
     }
 

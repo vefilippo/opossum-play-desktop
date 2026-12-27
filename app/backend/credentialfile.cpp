@@ -196,11 +196,11 @@ QString CredentialFile::errorText(Error e)
     case Error::None:
         return QString();
     case Error::NotACredentialFile:
-        return QCoreApplication::translate("CredentialFile", "This is not a Pheme credential file.");
+        return QCoreApplication::translate("CredentialFile", "This isn't an Opossum Play credential file.");
     case Error::UnsupportedVersion:
-        return QCoreApplication::translate("CredentialFile", "This credential file was made by a newer version of Pheme.");
+        return QCoreApplication::translate("CredentialFile", "This credential file was made by a newer version of Opossum Play. Update the app, then try again.");
     case Error::WrongPassphraseOrDamaged:
-        return QCoreApplication::translate("CredentialFile", "Wrong passphrase or damaged file.");
+        return QCoreApplication::translate("CredentialFile", "The passphrase is wrong, or the file is damaged.");
     case Error::BadPayload:
         return QCoreApplication::translate("CredentialFile", "The credential file is incomplete.");
     }

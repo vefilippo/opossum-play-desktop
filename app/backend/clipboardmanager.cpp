@@ -50,6 +50,8 @@ void ClipboardManager::loadSettings()
     m_bidirectionalSync = settings->clipboardSyncBidirectional();
     m_maxClipboardSize = settings->clipboardSyncMaxSize();
     m_maxContentSizeMB = m_maxClipboardSize / (1024 * 1024); // Convert bytes to MB
+    m_showNotifications = settings->clipboardShowNotifications();
+    m_showToast = m_showNotifications;
     
     qDebug() << "ClipboardManager: Loaded settings - enabled:" << m_enabled 
              << "bidirectional:" << m_bidirectionalSync 
@@ -480,6 +482,12 @@ void ClipboardManager::setShowNotifications(bool show)
     if (m_showNotifications != show) {
         m_showNotifications = show;
         m_showToast = show; // Sync with internal setting
+
+        // Save to persistent settings
+        auto settings = ArtemisSettings::instance();
+        settings->setClipboardShowNotifications(show);
+        settings->save();
+
         emit showNotificationsChanged();
         qDebug() << "ClipboardManager: Show notifications changed to" << show;
     }

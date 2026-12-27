@@ -1,4 +1,5 @@
 #include "streamingpreferences.h"
+#include "streamchoices.h"
 #include "utils.h"
 
 #include <QSettings>
@@ -53,6 +54,7 @@
 #define SER_CAPTURESYSKEYS "capturesyskeys"
 #define SER_KEEPAWAKE "keepawake"
 #define SER_LANGUAGE "language"
+#define SER_LASTPC "lastpc"
 #define SER_RENDERERBACKEND "rendererbackend"
 
 // Artemis client-side streaming enhancements
@@ -71,16 +73,20 @@ static QReadWriteLock s_GlobalPrefsLock;
 
 StreamingPreferences::StreamingPreferences(QQmlEngine *qmlEngine)
     : m_QmlEngine(qmlEngine)
+    , m_MicrophonesKnown(false)
     , m_MicrophoneMonitorDeviceId(0)
     , m_MicrophoneMonitorTimer(new QTimer(this))
     , m_PendingMicrophonePeak(0)
     , m_MicrophoneMonitorLevel(0.0)
     , m_MicrophoneMonitorActive(false)
     , m_MicrophoneMonitorSignalDetected(false)
+    , m_MicrophoneMonitorProblem(false)
     , m_MicrophoneMonitorOwnsSdlAudio(false)
 {
     m_MicrophoneMonitorTimer->setInterval(50);
     connect(m_MicrophoneMonitorTimer, &QTimer::timeout, this, &StreamingPreferences::updateMicrophoneMonitorState);
+    connect(this, &StreamingPreferences::microphoneDeviceChanged,
+            this, &StreamingPreferences::microphoneDeviceMissingChanged);
 
     reload();
 }
@@ -189,6 +195,7 @@ void StreamingPreferences::reload()
                                                     static_cast<int>(Language::LANG_AUTO)).toInt());
     rendererBackend = static_cast<RendererBackend>(settings.value(SER_RENDERERBACKEND,
                                                     static_cast<int>(RendererBackend::RB_AUTO)).toInt());
+    lastPc = settings.value(SER_LASTPC).toString();
 
     // Artemis client-side streaming enhancements
     useVirtualDisplay = settings.value(SER_VIRTUALDISPLAY, false).toBool();
@@ -256,6 +263,9 @@ bool StreamingPreferences::retranslate()
         qInfo() << "No translation available for" << languageSuffix;
         delete newTranslator;
     }
+
+    // Numbers too are written as in that language
+    QLocale::setDefault(language == LANG_AUTO ? QLocale::system() : QLocale(languageSuffix));
 
     if (m_QmlEngine != nullptr) {
 #if QT_VERSION >= QT_VERSION_CHECK(5, 10, 0)
@@ -382,6 +392,7 @@ void StreamingPreferences::save()
     settings.setValue(SER_UIDISPLAYMODE, static_cast<int>(uiDisplayMode));
     settings.setValue(SER_LANGUAGE, static_cast<int>(language));
     settings.setValue(SER_RENDERERBACKEND, static_cast<int>(rendererBackend));
+    settings.setValue(SER_LASTPC, lastPc);
     settings.setValue(SER_DEFAULTVER, CURRENT_DEFAULT_VER);
     settings.setValue(SER_SWAPMOUSEBUTTONS, swapMouseButtons);
     settings.setValue(SER_MUTEONFOCUSLOSS, muteOnFocusLoss);
@@ -457,6 +468,255 @@ int StreamingPreferences::getDefaultBitrate(int width, int height, int fps, bool
     return qRound(resolutionFactor * frameRateFactor) * 1000;
 }
 
+void StreamingPreferences::saveLastPc()
+{
+    QSettings settings;
+
+    if (settings.value(SER_LASTPC).toString() != lastPc) {
+        settings.setValue(SER_LASTPC, lastPc);
+    }
+}
+
+void StreamingPreferences::setResolution(int newWidth, int newHeight)
+{
+    if (newWidth < minimumDimension() || newWidth > maximumDimension() ||
+            newHeight < minimumDimension() || newHeight > maximumDimension()) {
+        return;
+    }
+
+    if (width == newWidth && height == newHeight) {
+        return;
+    }
+
+    width = newWidth;
+    height = newHeight;
+    emit displayModeChanged();
+    followRecommendedBitrate();
+}
+
+void StreamingPreferences::setFrameRate(int newFps)
+{
+    if (newFps <= 0) {
+        return;
+    }
+
+    changeFractionalRefreshRate(false);
+
+    if (fps == newFps) {
+        return;
+    }
+
+    fps = newFps;
+    emit displayModeChanged();
+    followRecommendedBitrate();
+}
+
+static bool isWhole(double hz)
+{
+    return hz == qRound(hz);
+}
+
+void StreamingPreferences::setCustomFrameRate(double hz)
+{
+    if (!qIsFinite(hz) || hz < minimumCustomHz() || hz > maximumCustomHz()) {
+        return;
+    }
+
+    if (isWhole(hz)) {
+        setFrameRate(qRound(hz));
+        return;
+    }
+
+    if (customRefreshRate != hz) {
+        customRefreshRate = hz;
+        emit customRefreshRateChanged();
+    }
+    changeFractionalRefreshRate(true);
+
+    if (fps == qRound(hz)) {
+        return;
+    }
+
+    fps = qRound(hz);
+    emit displayModeChanged();
+    followRecommendedBitrate();
+}
+
+bool StreamingPreferences::isFrameRateFractional() const
+{
+    return enableFractionalRefreshRate && !isWhole(customRefreshRate);
+}
+
+int StreamingPreferences::wholeFrameRate() const
+{
+    return enableFractionalRefreshRate ? qRound(customRefreshRate) : fps;
+}
+
+void StreamingPreferences::setBitrateByHand(int kbps)
+{
+    if (kbps <= 0) {
+        return;
+    }
+
+    changeAutoAdjustBitrate(false);
+    changeBitrate(qMin(kbps, maximumBitrate()));
+}
+
+int StreamingPreferences::recommendedBitrate() const
+{
+    return qMin(getDefaultBitrate(width, height, fps, enableYUV444), maximumBitrate());
+}
+
+void StreamingPreferences::useRecommendedBitrate()
+{
+    changeAutoAdjustBitrate(true);
+    changeBitrate(recommendedBitrate());
+}
+
+void StreamingPreferences::setYuv444(bool on)
+{
+    if (enableYUV444 == on) {
+        return;
+    }
+
+    enableYUV444 = on;
+    emit enableYUV444Changed();
+    followRecommendedBitrate();
+}
+
+void StreamingPreferences::setUnlockBitrate(bool on)
+{
+    if (unlockBitrate == on) {
+        return;
+    }
+
+    unlockBitrate = on;
+    emit unlockBitrateChanged();
+
+    if (on) {
+        followRecommendedBitrate();
+    }
+    else {
+        changeBitrate(qMin(bitrateKbps, maximumBitrate()));
+    }
+}
+
+int StreamingPreferences::maximumBitrate() const
+{
+    return unlockBitrate ? unlockedBitrateLimitKbps() : bitrateLimitKbps();
+}
+
+void StreamingPreferences::followRecommendedBitrate()
+{
+    if (autoAdjustBitrate) {
+        changeBitrate(recommendedBitrate());
+    }
+}
+
+void StreamingPreferences::changeBitrate(int kbps)
+{
+    if (bitrateKbps != kbps) {
+        bitrateKbps = kbps;
+        emit bitrateChanged();
+    }
+}
+
+void StreamingPreferences::changeAutoAdjustBitrate(bool on)
+{
+    if (autoAdjustBitrate != on) {
+        autoAdjustBitrate = on;
+        emit autoAdjustBitrateChanged();
+    }
+}
+
+void StreamingPreferences::changeFractionalRefreshRate(bool on)
+{
+    if (enableFractionalRefreshRate != on) {
+        enableFractionalRefreshRate = on;
+        emit enableFractionalRefreshRateChanged();
+    }
+}
+
+// QML hands over sizes and rectangles with whole or fractional numbers
+static QSize toScreenSize(const QVariant& value)
+{
+    switch (value.userType()) {
+    case QMetaType::QRect:
+        return value.toRect().size();
+    case QMetaType::QRectF:
+        return value.toRectF().size().toSize();
+    case QMetaType::QSizeF:
+        return value.toSizeF().toSize();
+    default:
+        return value.toSize();
+    }
+}
+
+static QList<StreamChoices::Screen> toScreens(const QVariantList& screens)
+{
+    QList<StreamChoices::Screen> result;
+    for (const QVariant& value : screens) {
+        const QVariantMap screen = value.toMap();
+        result.append({ toScreenSize(screen.value("native")),
+                        toScreenSize(screen.value("safeArea")),
+                        screen.value("refreshRate").toInt() });
+    }
+    return result;
+}
+
+QVariantList StreamingPreferences::resolutionChoices(const QVariantList& screens, const QSize& decoderMax) const
+{
+    return StreamChoices::resolutions(toScreens(screens), decoderMax, QSize(width, height));
+}
+
+QVariantList StreamingPreferences::frameRateChoices(const QVariantList& screens) const
+{
+    return StreamChoices::frameRates(toScreens(screens), fps, enableFractionalRefreshRate, customRefreshRate);
+}
+
+QString StreamingPreferences::currentResolutionChoice(const QVariantList& choices) const
+{
+    const QString saved = QString("%1x%2").arg(width).arg(height);
+    for (const QVariant& choice : choices) {
+        if (choice.toMap().value("value").toString() == saved) {
+            return saved;
+        }
+    }
+    return "custom";
+}
+
+QString StreamingPreferences::currentFrameRateChoice(const QVariantList& choices) const
+{
+    const QString saved = QString::number(fps);
+    if (!enableFractionalRefreshRate) {
+        for (const QVariant& choice : choices) {
+            if (choice.toMap().value("value").toString() == saved) {
+                return saved;
+            }
+        }
+    }
+    return "custom";
+}
+
+void StreamingPreferences::chooseFirstStartCodec(QSettings& settings, bool legacyMacBuild)
+{
+    // On macOS allKeys() would also list system-wide keys
+    settings.setFallbacksEnabled(false);
+    if (!settings.allKeys().isEmpty()) {
+        return;
+    }
+
+    const VideoCodecConfig codec = defaultCodec(legacyMacBuild, true);
+    if (codec != VCC_AUTO) {
+        settings.setValue(SER_VIDEOCFG, static_cast<int>(codec));
+    }
+}
+
+StreamingPreferences::VideoCodecConfig StreamingPreferences::defaultCodec(bool legacyMacBuild, bool newInstall)
+{
+    return legacyMacBuild && newInstall ? VCC_FORCE_H264 : VCC_AUTO;
+}
+
 QStringList StreamingPreferences::microphoneDevices() const
 {
     return m_MicrophoneDevices;
@@ -467,6 +727,7 @@ void StreamingPreferences::refreshMicrophoneDevices()
     const bool audioWasInitialized = SDL_WasInit(SDL_INIT_AUDIO) != 0;
     if (!audioWasInitialized && SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
         qWarning() << "Failed to initialize SDL audio for microphone enumeration:" << SDL_GetError();
+        listMicrophones();
         return;
     }
 
@@ -484,18 +745,50 @@ void StreamingPreferences::refreshMicrophoneDevices()
         }
     }
 
-    if (!microphoneDevice.isEmpty() && !devices.contains(microphoneDevice)) {
-        devices.prepend(microphoneDevice);
-    }
-
     if (!audioWasInitialized) {
         SDL_QuitSubSystem(SDL_INIT_AUDIO);
+    }
+
+    // A negative count: SDL can't tell what is there
+    if (deviceCount >= 0) {
+        setConnectedMicrophones(devices);
+    }
+    else {
+        listMicrophones();
+    }
+}
+
+bool StreamingPreferences::microphoneDeviceMissing() const
+{
+    return m_MicrophonesKnown && !microphoneDevice.isEmpty() && !m_ConnectedMicrophones.contains(microphoneDevice);
+}
+
+void StreamingPreferences::setConnectedMicrophones(const QStringList& connected)
+{
+    m_ConnectedMicrophones = connected;
+    m_MicrophonesKnown = true;
+    listMicrophones();
+    // Also when the list stays the same: the saved one may have left or come back
+    emit microphoneDeviceMissingChanged();
+}
+
+void StreamingPreferences::listMicrophones()
+{
+    // The saved one stays in the list while it is away, or while nobody can tell
+    QStringList devices = m_ConnectedMicrophones;
+    if (!microphoneDevice.isEmpty() && !devices.contains(microphoneDevice)) {
+        devices.prepend(microphoneDevice);
     }
 
     if (devices != m_MicrophoneDevices) {
         m_MicrophoneDevices = devices;
         emit microphoneDevicesChanged();
     }
+}
+
+bool StreamingPreferences::microphoneMonitorProblem() const
+{
+    return m_MicrophoneMonitorProblem;
 }
 
 double StreamingPreferences::microphoneMonitorLevel() const
@@ -553,12 +846,12 @@ void StreamingPreferences::microphoneMonitorCallback(void* userdata, Uint8* stre
 bool StreamingPreferences::startMicrophoneMonitor()
 {
     if (!enableMicrophone) {
-        setMicrophoneMonitorStatus(tr("Enable microphone streaming to preview the input level."));
+        setMicrophoneMonitorStatus(tr("Enable microphone streaming to preview the input level."), true);
         return false;
     }
 
     if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
-        setMicrophoneMonitorStatus(tr("Microphone preview unavailable: audio initialization failed."));
+        setMicrophoneMonitorStatus(tr("Microphone preview unavailable: audio initialization failed."), true);
         return false;
     }
     m_MicrophoneMonitorOwnsSdlAudio = true;
@@ -596,13 +889,14 @@ bool StreamingPreferences::startMicrophoneMonitor()
 
     m_PendingMicrophonePeak.store(0, std::memory_order_release);
     if (fellBackToDefault) {
-        setMicrophoneMonitorStatus(tr("The selected microphone was not found. The stream would use the system default microphone, shown below."));
+        // Not there, or held by another program: the stream falls back in both cases
+        setMicrophoneMonitorStatus(tr("The selected microphone could not be opened. The stream would use the system default microphone."), true);
     }
     else if (selectedDevice == nullptr) {
-        setMicrophoneMonitorStatus(tr("Showing the system default microphone."));
+        setMicrophoneMonitorStatus(tr("Showing the system default microphone."), false);
     }
     else {
-        setMicrophoneMonitorStatus(tr("Showing the selected microphone."));
+        setMicrophoneMonitorStatus(tr("Showing the selected microphone."), false);
     }
 
     m_MicrophoneMonitorTimer->start();
@@ -635,7 +929,8 @@ void StreamingPreferences::stopMicrophoneMonitor(const QString& status)
         emit microphoneMonitorSignalDetectedChanged();
     }
     if (!status.isNull()) {
-        setMicrophoneMonitorStatus(status);
+        // Stopping says why only when something is wrong
+        setMicrophoneMonitorStatus(status, true);
     }
 }
 
@@ -681,10 +976,17 @@ void StreamingPreferences::updateMicrophoneMonitorState()
     }
 }
 
-void StreamingPreferences::setMicrophoneMonitorStatus(const QString& status)
+void StreamingPreferences::setMicrophoneMonitorStatus(const QString& status, bool problem)
 {
-    if (m_MicrophoneMonitorStatus != status) {
-        m_MicrophoneMonitorStatus = status;
+    const bool statusChanged = m_MicrophoneMonitorStatus != status;
+    const bool problemChanged = m_MicrophoneMonitorProblem != problem;
+    // Both before either is told
+    m_MicrophoneMonitorStatus = status;
+    m_MicrophoneMonitorProblem = problem;
+    if (statusChanged) {
         emit microphoneMonitorStatusChanged();
+    }
+    if (problemChanged) {
+        emit microphoneMonitorProblemChanged();
     }
 }

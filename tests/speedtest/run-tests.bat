@@ -3,7 +3,10 @@ rem Builds and runs the speed test unit tests (Windows, Qt 6.8.3 MSVC).
 setlocal
 set SRC=%~dp0
 set REPO=%~dp0..\..
-set OUT=%TEMP%\pheme-speedtest
+rem A build folder for each worktree: in a shared one, one could test the code of another
+for %%i in ("%~dp0..\..") do set WORKTREE=%%~nxi
+for %%i in ("%~dp0.") do set PROJECT=%%~nxi
+set OUT=C:\claude\pheme\.tools\build\%WORKTREE%\%PROJECT%
 set QTBIN=C:\Qt\6.8.3\msvc2022_64\bin
 
 call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat" >nul || exit /b 1

@@ -45,6 +45,7 @@
 #include "utils.h"
 #include "gui/computermodel.h"
 #include "gui/appmodel.h"
+#include "gui/selectedpc.h"
 #include "backend/autoupdatechecker.h"
 #include "backend/computermanager.h"
 #include "backend/speedtest.h"
@@ -55,6 +56,10 @@
 #include "backend/clipboardmanager.h"
 #include "backend/servercommandmanager.h"
 #include "backend/quickmenumanager.h"
+#include "gui/kit/appfonts.h"
+#if defined(Q_OS_DARWIN) && QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+#include "gui/kit/macgraphics.h"
+#endif
 
 #if defined(Q_OS_WIN32)
 #define IS_UNSPECIFIED_HANDLE(x) ((x) == INVALID_HANDLE_VALUE || (x) == NULL)
@@ -317,6 +322,8 @@ LONG WINAPI UnhandledExceptionHandler(struct _EXCEPTION_POINTERS *ExceptionInfo)
 static void migrateArtemisSettings()
 {
     QSettings newSettings;
+    // On macOS allKeys() would also list system-wide keys
+    newSettings.setFallbacksEnabled(false);
     if (!newSettings.allKeys().isEmpty()) {
         return;
     }
@@ -331,6 +338,7 @@ static void migrateArtemisSettings()
 #endif
     QSettings oldSettings(QSettings::defaultFormat(), QSettings::UserScope,
                           oldOrganization, QStringLiteral("Artemis"));
+    oldSettings.setFallbacksEnabled(false);
     const QStringList keys = oldSettings.allKeys();
     for (const QString& key : keys) {
         newSettings.setValue(key, oldSettings.value(key));
@@ -388,6 +396,15 @@ int main(int argc, char *argv[])
 
     // Bring over paired hosts and settings from an Artemis install on first run
     migrateArtemisSettings();
+
+    // Before anything else writes settings: an empty store means a new install
+#if defined(Q_OS_DARWIN) && QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+    const bool legacyMacBuild = true;
+#else
+    const bool legacyMacBuild = false;
+#endif
+    QSettings firstStartSettings;
+    StreamingPreferences::chooseFirstStartCodec(firstStartSettings, legacyMacBuild);
 
     // Override the default QML cache directory with the one we chose
     if (qEnvironmentVariableIsEmpty("QML_DISK_CACHE_PATH")) {
@@ -551,6 +568,15 @@ int main(int argc, char *argv[])
     qputenv("QSG_RENDER_LOOP", "basic");
 #endif
 
+#if defined(Q_OS_DARWIN) && QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+    // Macs without Metal are the old ones where Qt's OpenGL text came out garbled
+    // in the owner's test, so draw in software there
+    if (!qEnvironmentVariableIsSet("QT_QUICK_BACKEND") && !macHasMetal()) {
+        qputenv("QT_QUICK_BACKEND", "software");
+        qInfo("No Metal GPU: software drawing is on");
+    }
+#endif
+
 #if defined(Q_OS_DARWIN) && defined(QT_DEBUG)
     // Enable Metal valiation for debug builds
     qputenv("MTL_DEBUG_LAYER", "1");
@@ -644,6 +670,10 @@ int main(int argc, char *argv[])
 #endif
 
     QGuiApplication app(argc, argv);
+
+    if (!loadAppFonts()) {
+        qWarning("Fonts failed to load");
+    }
 
 #ifndef STEAM_LINK
     // Force use of the KMSDRM backend for SDL when using Qt platform plugins
@@ -760,6 +790,7 @@ int main(int argc, char *argv[])
     qmlRegisterType<ComputerModel>("ComputerModel", 1, 0, "ComputerModel");
     qmlRegisterType<AppModel>("AppModel", 1, 0, "AppModel");
     qmlRegisterType<SpeedTest>("SpeedTest", 1, 0, "SpeedTest");
+    qmlRegisterType<SelectedPc>("SelectedPc", 1, 0, "SelectedPc");
     qmlRegisterUncreatableType<Session>("Session", 1, 0, "Session", "Session cannot be created from QML");
     qmlRegisterSingletonType<ComputerManager>("ComputerManager", 1, 0,
                                               "ComputerManager",
@@ -823,7 +854,7 @@ int main(int argc, char *argv[])
 
     switch (commandLineParserResult) {
     case GlobalCommandLineParser::NormalStartRequested:
-        initialView = "qrc:/gui/PcView.qml";
+        initialView = "qrc:/gui/home/HomePage.qml";
         break;
     case GlobalCommandLineParser::StreamRequested:
         {

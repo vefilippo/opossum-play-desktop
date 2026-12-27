@@ -1,0 +1,17 @@
+<RCC>
+    <qresource prefix="/gui/settings">
+        <file>AdvancedGroup.qml</file>
+        <file>AppGroup.qml</file>
+        <file>ControllerGroup.qml</file>
+        <file>CredentialDialogs.qml</file>
+        <file>CredentialFileDialog.qml</file>
+        <file>FrameRateDialog.qml</file>
+        <file>InputGroup.qml</file>
+        <file>PictureGroup.qml</file>
+        <file>ResolutionDialog.qml</file>
+        <file>SettingsGroup.qml</file>
+        <file>SettingsPage.qml</file>
+        <file>SharingGroup.qml</file>
+        <file>SoundGroup.qml</file>
+    </qresource>
+</RCC>

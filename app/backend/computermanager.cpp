@@ -12,16 +12,11 @@
 #include <QThread>
 #include <QThreadPool>
 #include <QCoreApplication>
-#include <QCryptographicHash>
 #include <QRandomGenerator>
-#include <QRegularExpression>
 #include <QSaveFile>
 
+#include <limits>
 #include <random>
-#include <openssl/evp.h>
-#include <openssl/pem.h>
-#include <openssl/bio.h>
-#include <openssl/x509.h>
 
 #define SER_HOSTS "hosts"
 #define SER_HOSTS_BACKUP "hostsbackup"
@@ -43,7 +38,10 @@ public:
 private:
     bool tryPollComputer(NvAddress address, bool& changed)
     {
+        // A pairing on another thread can store a new one
+        QReadLocker computerLock(&m_Computer->lock);
         NvHTTP http(address, 0, m_Computer->serverCert);
+        computerLock.unlock();
 
         QString serverInfo;
         try {
@@ -66,7 +64,9 @@ private:
 
     bool updateAppList(bool& changed)
     {
+        QReadLocker computerLock(&m_Computer->lock);
         NvHTTP http(m_Computer);
+        computerLock.unlock();
 
         QVector<NvApp> appList;
 
@@ -158,10 +158,13 @@ private:
 ComputerManager::ComputerManager(StreamingPreferences* prefs)
     : m_Prefs(prefs),
       m_PollingRef(0),
+      m_PairingPool(this),
       m_MdnsBrowser(nullptr),
       m_CompatFetcher(nullptr),
       m_NeedsDelayedFlush(false)
 {
+    m_PairingPool.setMaxThreadCount(std::numeric_limits<int>::max());
+
     QSettings settings;
 
     // If there's a hosts backup copy, we must have failed to commit
@@ -199,12 +202,19 @@ ComputerManager::ComputerManager(StreamingPreferences* prefs)
 
 ComputerManager::~ComputerManager()
 {
+    // While we are still complete
+    m_PairingPool.waitForDone();
+
     // Stop the delayed flush thread before acquiring the lock in write mode
     // to avoid deadlocking with a flush that needs the lock in read mode.
     {
-        // Wake the delayed flush thread
-        m_DelayedFlushThread->requestInterruption();
-        m_DelayedFlushCondition.wakeOne();
+        // Wake the delayed flush thread. With the mutex, or it could begin to wait just after
+        // it looked for an interruption, and never wake.
+        {
+            QMutexLocker locker(&m_DelayedFlushMutex);
+            m_DelayedFlushThread->requestInterruption();
+            m_DelayedFlushCondition.wakeOne();
+        }
 
         // Wait for it to terminate (and finish any pending flush)
         m_DelayedFlushThread->wait();
@@ -265,6 +275,8 @@ void DelayedFlushThread::run() {
 
             // Update the last serialized hosts map under the delayed flush mutex
             m_ComputerManager->m_LastSerializedHosts.clear();
+            // Nobody waits for the delayed flush mutex while holding this lock
+            QReadLocker lock(&m_ComputerManager->m_Lock);
             for (const NvComputer* computer : m_ComputerManager->m_KnownHosts) {
                 // Copy the current state of the NvComputer to allow us to check later if we need
                 // to serialize it again when attribute updates occur.
@@ -467,15 +479,34 @@ void ComputerManager::saveHost(NvComputer *computer)
 
 void ComputerManager::handleComputerStateChanged(NvComputer* computer)
 {
+    // Other threads tell of changes, and the computer can be deleted before we hear it
+    if (!isKnown(computer)) {
+        return;
+    }
+
     emit computerStateChanged(computer);
 
-    if (computer->pendingQuit && computer->currentGameId == 0) {
-        computer->pendingQuit = false;
+    bool quitCompleted = false;
+    {
+        QWriteLocker lock(&computer->lock);
+        if (computer->pendingQuit && computer->currentGameId == 0) {
+            computer->pendingQuit = false;
+            quitCompleted = true;
+        }
+    }
+    if (quitCompleted) {
         emit quitAppCompleted(QVariant());
     }
 
     // Save updates to this host
     saveHost(computer);
+}
+
+bool ComputerManager::isKnown(NvComputer* computer)
+{
+    // Compares pointers only: the computer may be deleted
+    QReadLocker lock(&m_Lock);
+    return std::find(m_KnownHosts.cbegin(), m_KnownHosts.cend(), computer) != m_KnownHosts.cend();
 }
 
 QVector<NvComputer*> ComputerManager::getComputers()
@@ -493,29 +524,18 @@ QVector<NvComputer*> ComputerManager::getComputers()
 class DeferredHostDeletionTask : public QRunnable
 {
 public:
-    DeferredHostDeletionTask(ComputerManager* cm, NvComputer* computer)
+    DeferredHostDeletionTask(ComputerManager* cm, NvComputer* computer, ComputerPollingEntry* pollingEntry)
         : m_Computer(computer),
+          m_PollingEntry(pollingEntry),
           m_ComputerManager(cm) {}
 
     void run()
     {
-        ComputerPollingEntry* pollingEntry;
-
-        // Only do the minimum amount of work while holding the writer lock.
-        // We must release it before calling saveHosts().
-        {
-            QWriteLocker lock(&m_ComputerManager->m_Lock);
-
-            pollingEntry = m_ComputerManager->m_PollEntries.take(m_Computer->uuid);
-
-            m_ComputerManager->m_KnownHosts.remove(m_Computer->uuid);
-        }
-
         // Persist the new host list with this computer deleted
         m_ComputerManager->saveHosts();
 
         // Delete the polling entry first. This will stop all polling threads too.
-        delete pollingEntry;
+        delete m_PollingEntry;
 
         // Delete cached box art
         BoxArtManager::deleteBoxArt(m_Computer);
@@ -527,14 +547,33 @@ public:
 
 private:
     NvComputer* m_Computer;
+    ComputerPollingEntry* m_PollingEntry;
     ComputerManager* m_ComputerManager;
 };
 
 void ComputerManager::deleteHost(NvComputer* computer)
 {
+    ComputerPollingEntry* pollingEntry;
+
+    // Out of the list at once, so that getComputers() never returns a computer that is being
+    // deleted. Only do the minimum amount of work while holding the writer lock.
+    {
+        QWriteLocker lock(&m_Lock);
+
+        pollingEntry = m_PollEntries.take(computer->uuid);
+        m_KnownHosts.remove(computer->uuid);
+    }
+
+    // Their answers don't count any more
+    for (auto it = m_Pairings.begin(); it != m_Pairings.end();) {
+        it = it.value() == computer ? m_Pairings.erase(it) : std::next(it);
+    }
+
+    emit computerRemoved(computer);
+
     // Punt to a worker thread to avoid stalling the
     // UI while waiting for the polling thread to die
-    QThreadPool::globalInstance()->start(new DeferredHostDeletionTask(this, computer));
+    QThreadPool::globalInstance()->start(new DeferredHostDeletionTask(this, computer, pollingEntry));
 }
 
 void ComputerManager::renameHost(NvComputer* computer, QString name)
@@ -567,77 +606,119 @@ void ComputerManager::handleAboutToQuit()
     }
 }
 
+// What the user reads when pairing fails, with a PIN or a one-time password.
+// The details are for the log, and never what the PC said or its address.
+static QString pairingNoNetworkText() { return ComputerManager::tr("The PC didn't answer. Check that it's on and connected to the network, then try again."); }
+static QString pairingOtherErrorText() { return ComputerManager::tr("Pairing didn't work. Try again."); }
+
+static QString pairingNetworkErrorText(QNetworkReply::NetworkError error)
+{
+    // From here on they are answers of the PC, such as "404 Not Found"
+    return error >= QNetworkReply::ContentAccessDenied ? pairingOtherErrorText() : pairingNoNetworkText();
+}
+
 class PendingPairingTask : public QObject, public QRunnable
 {
     Q_OBJECT
 
 public:
-    PendingPairingTask(ComputerManager* computerManager, NvComputer* computer, QString pin)
-        : m_ComputerManager(computerManager),
-          m_Computer(computer),
+    PendingPairingTask(const NvComputer& computer, QString pin)
+        : m_Computer(computer),
           m_Pin(pin)
     {
-        connect(this, &PendingPairingTask::pairingCompleted,
-                computerManager, &ComputerManager::pairingCompleted);
     }
 
 signals:
-    void pairingCompleted(NvComputer* computer, QString error);
+    void paired(QSslCertificate serverCert);
+    void failed(QString error);
 
 private:
     void run()
     {
-        NvPairingManager pairingManager(m_Computer);
-
         try {
-           NvPairingManager::PairState result = pairingManager.pair(m_Computer->appVersion, m_Pin, m_Computer->serverCert);
+           NvPairingManager pairingManager(&m_Computer);
+           NvPairingManager::PairState result = pairingManager.pair(m_Computer.appVersion, m_Pin, m_Computer.serverCert);
            switch (result)
            {
            case NvPairingManager::PairState::PIN_WRONG:
-               emit pairingCompleted(m_Computer, tr("The PIN from the PC didn't match. Please try again."));
+               emit failed(tr("The PIN entered on the PC didn't match. Try again."));
                break;
            case NvPairingManager::PairState::FAILED:
-               if (m_Computer->currentGameId != 0) {
-                   emit pairingCompleted(m_Computer, tr("You cannot pair while a previous session is still running on the host PC. Quit any running games or reboot the host PC, then try pairing again."));
+               if (m_Computer.currentGameId != 0) {
+                   emit failed(tr("Pairing doesn't work while a game is still running on the PC. Quit it or restart the PC, then try again."));
                }
                else {
-                   emit pairingCompleted(m_Computer, tr("Pairing failed. Please try again."));
+                   emit failed(pairingOtherErrorText());
                }
                break;
            case NvPairingManager::PairState::ALREADY_IN_PROGRESS:
-               emit pairingCompleted(m_Computer, tr("Another pairing attempt is already in progress."));
+               emit failed(tr("The PC is busy with another pairing. Wait a moment, then try again."));
                break;
            case NvPairingManager::PairState::PAIRED:
-               // Lock the computer manager to update the computer's state atomically
-               {
-                   QWriteLocker lock(&m_ComputerManager->m_Lock);
-                   m_Computer->pairState = NvComputer::PS_PAIRED;
-               }
-
-               // Persist the newly pinned server certificate for this host
-               m_ComputerManager->saveHost(m_Computer);
-
-               emit pairingCompleted(m_Computer, nullptr);
+               emit paired(m_Computer.serverCert);
                break;
            }
         } catch (const GfeHttpResponseException& e) {
-            emit pairingCompleted(m_Computer, tr("GeForce Experience returned error: %1").arg(e.toQString()));
+            qWarning() << "PendingPairingTask: HTTP error:" << e.getStatusCode();
+            emit failed(pairingOtherErrorText());
         } catch (const QtNetworkReplyException& e) {
-            emit pairingCompleted(m_Computer, e.toQString());
+            qWarning() << "PendingPairingTask: Network error:" << int(e.getError());
+            emit failed(pairingNetworkErrorText(e.getError()));
+        } catch (const std::exception& e) {
+            qWarning() << "PendingPairingTask: General error:" << e.what();
+            emit failed(pairingOtherErrorText());
         }
     }
 
-    ComputerManager* m_ComputerManager;
-    NvComputer* m_Computer;
+    NvComputer m_Computer;
     QString m_Pin;
 };
 
-void ComputerManager::pairHost(NvComputer* computer, QString pin)
+template<typename Task, typename... Args>
+int ComputerManager::startPairing(NvComputer* computer, Args... args)
+{
+    const int attempt = ++m_PairingAttempts;
+    m_Pairings[attempt] = computer;
+
+    // Pairing can take minutes and the computer can be deleted meanwhile, so the task has its own copy
+    Task* task;
+    {
+        QReadLocker lock(&computer->lock);
+        task = new Task(*computer, args...);
+    }
+
+    // The task answers from its own thread, these run on ours. Qt 5 drops the signal for an unregistered type.
+    qRegisterMetaType<QSslCertificate>();
+    connect(task, &Task::paired, this, [this, attempt](QSslCertificate serverCert) {
+        NvComputer* computer = m_Pairings.take(attempt);
+        if (computer == nullptr) {
+            return;
+        }
+        {
+            QWriteLocker lock(&computer->lock);
+            computer->serverCert = serverCert;
+            computer->pairState = NvComputer::PS_PAIRED;
+        }
+        // Saves the certificate, too. No poll finds this difference later.
+        handleComputerStateChanged(computer);
+        emit pairingCompleted(computer, QString(), attempt);
+    });
+    connect(task, &Task::failed, this, [this, attempt](QString error) {
+        NvComputer* computer = m_Pairings.take(attempt);
+        if (computer != nullptr) {
+            emit pairingCompleted(computer, error, attempt);
+        }
+    });
+
+    m_PairingPool.start(task);
+    return attempt;
+}
+
+int ComputerManager::pairHost(NvComputer* computer, QString pin)
 {
     // Punt to a worker thread to avoid stalling the
     // UI while waiting for pairing to complete
-    PendingPairingTask* pairing = new PendingPairingTask(this, computer, pin);
-    QThreadPool::globalInstance()->start(pairing);
+    return startPairing<PendingPairingTask>(computer, pin);
 }
 
 class PendingOTPPairingTask : public QObject, public QRunnable
@@ -645,475 +726,67 @@ class PendingOTPPairingTask : public QObject, public QRunnable
     Q_OBJECT
 
 public:
-    PendingOTPPairingTask(ComputerManager* computerManager, NvComputer* computer, QString pin, QString passphrase)
-        : m_ComputerManager(computerManager),
-          m_Computer(computer),
+    PendingOTPPairingTask(const NvComputer& computer, QString pin, QString passphrase)
+        : m_Computer(computer),
           m_Pin(pin),
           m_Passphrase(passphrase)
     {
-        connect(this, &PendingOTPPairingTask::pairingCompleted,
-                computerManager, &ComputerManager::pairingCompleted);
     }
 
 signals:
-    void pairingCompleted(NvComputer* computer, QString error);
+    void paired(QSslCertificate serverCert);
+    void failed(QString error);
 
 private:
-    // Helper functions for crypto operations
-    QByteArray encryptAES(const QByteArray& plaintext, const QByteArray& key) {
-        EVP_CIPHER_CTX* cipher = EVP_CIPHER_CTX_new();
-        if (!cipher) {
-            qCritical() << "Failed to create AES cipher context";
-            return QByteArray();
-        }
-        
-        QByteArray ciphertext(plaintext.size(), 0);
-        int ciphertextLen;
-        
-        EVP_EncryptInit(cipher, EVP_aes_128_ecb(), reinterpret_cast<const unsigned char*>(key.data()), NULL);
-        EVP_CIPHER_CTX_set_padding(cipher, 0);
-        
-        EVP_EncryptUpdate(cipher,
-                          reinterpret_cast<unsigned char*>(ciphertext.data()),
-                          &ciphertextLen,
-                          reinterpret_cast<const unsigned char*>(plaintext.data()),
-                          plaintext.length());
-        
-        if (ciphertextLen != ciphertext.length()) {
-            qCritical() << "AES encryption length mismatch";
-            EVP_CIPHER_CTX_free(cipher);
-            return QByteArray();
-        }
-        
-        EVP_CIPHER_CTX_free(cipher);
-        return ciphertext;
-    }
-    
-    QByteArray decryptAES(const QByteArray& ciphertext, const QByteArray& key) {
-        EVP_CIPHER_CTX* cipher = EVP_CIPHER_CTX_new();
-        if (!cipher) {
-            qCritical() << "Failed to create AES cipher context";
-            return QByteArray();
-        }
-        
-        QByteArray plaintext(ciphertext.size(), 0);
-        int plaintextLen;
-        
-        EVP_DecryptInit(cipher, EVP_aes_128_ecb(), reinterpret_cast<const unsigned char*>(key.data()), NULL);
-        EVP_CIPHER_CTX_set_padding(cipher, 0);
-        
-        EVP_DecryptUpdate(cipher,
-                          reinterpret_cast<unsigned char*>(plaintext.data()),
-                          &plaintextLen,
-                          reinterpret_cast<const unsigned char*>(ciphertext.data()),
-                          ciphertext.length());
-        
-        if (plaintextLen != plaintext.length()) {
-qCritical() << "AES decryption length mismatch";
-            EVP_CIPHER_CTX_free(cipher);
-            return QByteArray();
-        }
-        
-        EVP_CIPHER_CTX_free(cipher);
-        return plaintext;
-    }
-    
-    QByteArray signMessage(const QByteArray& message) {
-        // Load private key from PEM format
-        QByteArray privateKeyData = IdentityManager::get()->getPrivateKey();
-        
-        BIO* bio = BIO_new_mem_buf(privateKeyData.data(), -1);
-        if (!bio) {
-qCritical() << "Failed to create BIO for private key";
-            return QByteArray();
-        }
-        
-        EVP_PKEY* privateKey = PEM_read_bio_PrivateKey(bio, NULL, NULL, NULL);
-        BIO_free(bio);
-        
-        if (!privateKey) {
-qCritical() << "Failed to load private key from PEM";
-            return QByteArray();
-        }
-        
-        EVP_MD_CTX* ctx = EVP_MD_CTX_create();
-        if (!ctx) {
-            qCritical() << "Failed to create signing context";
-            EVP_PKEY_free(privateKey);
-            return QByteArray();
-        }
-        
-        if (EVP_DigestSignInit(ctx, NULL, EVP_sha256(), NULL, privateKey) != 1) {
-qCritical() << "Failed to initialize signing";
-            EVP_MD_CTX_destroy(ctx);
-            EVP_PKEY_free(privateKey);
-            return QByteArray();
-        }
-        
-        if (EVP_DigestSignUpdate(ctx, message.data(), message.length()) != 1) {
-qCritical() << "Failed to update signing";
-            EVP_MD_CTX_destroy(ctx);
-            EVP_PKEY_free(privateKey);
-            return QByteArray();
-        }
-        
-        size_t signatureLength = 0;
-        if (EVP_DigestSignFinal(ctx, NULL, &signatureLength) != 1) {
-            qCritical() << "Failed to get signature length";
-            EVP_MD_CTX_destroy(ctx);
-            EVP_PKEY_free(privateKey);
-            return QByteArray();
-        }
-        
-        QByteArray signature((int)signatureLength, 0);
-        if (EVP_DigestSignFinal(ctx, reinterpret_cast<unsigned char*>(signature.data()), &signatureLength) != 1) {
-qCritical() << "Failed to sign message";
-            EVP_MD_CTX_destroy(ctx);
-            EVP_PKEY_free(privateKey);
-            return QByteArray();
-        }
-        
-        EVP_MD_CTX_destroy(ctx);
-        EVP_PKEY_free(privateKey);
-        
-        signature.resize((int)signatureLength);
-        return signature;
-    }
-    
-    // Perform the complete pairing handshake after OTP authentication, matching Android client behavior
-    bool performFullPairingHandshake(NvHTTP& http, const QString& saltStr, const QString& otpHash, const QString& pin)
-    {
-        qDebug() << "PendingOTPPairingTask: Starting full pairing handshake";
-        
-        try {
-            // Generate AES key from salt + PIN like Android does
-            QByteArray saltBytes = QByteArray::fromHex(saltStr.toUtf8());
-            QByteArray pinBytes = pin.toUtf8();
-            QByteArray saltedPin = saltBytes + pinBytes;
-            
-            QCryptographicHash keyHasher(QCryptographicHash::Sha256);
-            keyHasher.addData(saltedPin);
-            QByteArray aesKey = keyHasher.result().left(16); // Take first 16 bytes for AES-128
-            
-qDebug() << "PendingOTPPairingTask: Generated AES key from salt+PIN";
-            
-            // Step 1: Generate random challenge and encrypt it with AES key
-            QByteArray randomChallenge(16, 0);
-            for (int i = 0; i < 16; i++) {
-                randomChallenge[i] = QRandomGenerator::global()->bounded(256);
-            }
-            
-            // Encrypt the challenge with AES-128-ECB (matches Android's encryptAes)
-            QByteArray encryptedChallenge = encryptAES(randomChallenge, aesKey);
-            
-            qDebug() << "PendingOTPPairingTask: Sending encrypted client challenge";
-            QString challengeParams = QString("clientchallenge=%1").arg(QString(encryptedChallenge.toHex().toUpper()));
-            QString challengeResp = http.openConnectionToString(
-                http.m_BaseUrlHttp,
-                "pair",
-                challengeParams + "&updateState=1",
-                5000
-            );
-            
-            if (!challengeResp.contains("<paired>1</paired>")) {
-                qDebug() << "PendingOTPPairingTask: Client challenge failed";
-                return false;
-            }
-            
-            // Extract encrypted challenge response from server
-            QRegularExpression challengeResponseRegex(R"(<challengeresponse>([A-Fa-f0-9]+)</challengeresponse>)");
-            QRegularExpressionMatch challengeResponseMatch = challengeResponseRegex.match(challengeResp);
-            if (!challengeResponseMatch.hasMatch()) {
-                qDebug() << "PendingOTPPairingTask: No challenge response found";
-                return false;
-            }
-            QString encChallengeResponseHex = challengeResponseMatch.captured(1);
-            QByteArray encChallengeResponse = QByteArray::fromHex(encChallengeResponseHex.toUtf8());
-            
-            // Decrypt the challenge response and verify it (matches Android client behavior)
-            QByteArray challengeResponseData = decryptAES(encChallengeResponse, aesKey);
-            if (challengeResponseData.isEmpty()) {
-                qDebug() << "PendingOTPPairingTask: Failed to decrypt challenge response";
-                return false;
-            }
-            
-            // Step 2: Send server challenge response
-            // Generate a 16-byte random client secret like Android does
-            QByteArray clientSecret(16, 0);
-            for (int i = 0; i < 16; i++) {
-                clientSecret[i] = QRandomGenerator::global()->bounded(256);
-            }
-            
-            // Create challenge response hash following the Android implementation
-            // Extract server response parts (hash + challenge from server)
-            QByteArray serverResponse(challengeResponseData.data(), 32); // First 32 bytes are server hash
-            QByteArray serverChallenge = challengeResponseData.mid(32, 16); // Next 16 bytes are server challenge
-            
-            // Get our client certificate signature for the challenge response
-            QByteArray clientCert = IdentityManager::get()->getCertificate();
-            QSslCertificate cert(clientCert);
-            QByteArray clientCertDer = cert.toDer();
-            const unsigned char* p = (const unsigned char*)clientCertDer.constData();
-            X509* x509 = d2i_X509(NULL, &p, clientCertDer.length());
-            if (!x509) {
-                qWarning() << "PendingOTPPairingTask: Failed to parse client certificate";
-                return false;
-            }
+    static QString notAcceptedText() { return tr("The PC didn't accept the PIN or passphrase. Get a new one-time password from Apollo and try again."); }
+    static QString notActiveText() { return tr("No one-time password is active on the PC. Get a new one from Apollo and try again."); }
+    static QString notAvailableText() { return tr("The PC can't pair with a one-time password right now. Check that Apollo is running on it, then try again."); }
 
-            const ASN1_BIT_STRING* signature_asn1;
-            const X509_ALGOR* sig_alg;
-            X509_get0_signature(&signature_asn1, &sig_alg, x509);
-
-            QByteArray certSignature;
-            if (signature_asn1) {
-                certSignature = QByteArray((const char*)ASN1_STRING_get0_data(signature_asn1), ASN1_STRING_length(signature_asn1));
-            }
-            X509_free(x509);
-            
-            // Build challenge response: serverChallenge + certSignature + clientSecret
-            QByteArray challengeResponse;
-            challengeResponse.append(serverChallenge);
-            challengeResponse.append(certSignature);
-            challengeResponse.append(clientSecret);
-            
-            QByteArray challengeRespHash = QCryptographicHash::hash(challengeResponse, QCryptographicHash::Sha256);
-            challengeRespHash.resize(32); // Pad to 32 bytes like NvPairingManager
-            
-            // Encrypt the challenge response hash with AES
-            QByteArray encryptedChallengeResp = encryptAES(challengeRespHash, aesKey);
-            
-            QString serverRespParams = QString("serverchallengeresp=%1").arg(QString(encryptedChallengeResp.toHex().toUpper()));
-            QString serverResp = http.openConnectionToString(
-                http.m_BaseUrlHttp,
-                "pair",
-                serverRespParams + "&updateState=1",
-                5000
-            );
-            
-            if (!serverResp.contains("<paired>1</paired>")) {
-                qDebug() << "PendingOTPPairingTask: Server challenge response failed";
-                return false;
-            }
-            
-            // Step 3: Send client pairing secret with proper RSA signature
-            qDebug() << "PendingOTPPairingTask: Sending client pairing secret";
-            
-            // Sign the client secret using proper RSA-SHA256 signature
-            QByteArray signature = signMessage(clientSecret);
-            if (signature.isEmpty()) {
-                qDebug() << "PendingOTPPairingTask: Failed to sign client secret";
-                return false;
-            }
-            
-            // Create the client pairing secret exactly like NvPairingManager: clientSecret + signature
-            QByteArray clientPairingSecret = clientSecret + signature;
-            
-            QString pairingSecretParams = QString("clientpairingsecret=%1").arg(QString(clientPairingSecret.toHex().toUpper()));
-            QString secretResp = http.openConnectionToString(
-                http.m_BaseUrlHttp,
-                "pair",
-                pairingSecretParams + "&updateState=1",
-                5000
-            );
-            
-            if (!secretResp.contains("<paired>1</paired>")) {
-                qDebug() << "PendingOTPPairingTask: Client pairing secret failed";
-                return false;
-            }
-            
-            // Step 4: Final pairing challenge - use HTTPS like Android client does
-            qDebug() << "PendingOTPPairingTask: Performing final pairing challenge";
-            QString finalChallengeParams = QString("phrase=pairchallenge");
-            QString finalResp = http.openConnectionToString(
-                http.m_BaseUrlHttps,
-                "pair",
-                finalChallengeParams + "&updateState=1",
-                5000
-            );
-            
-            if (finalResp.contains("<paired>1</paired>")) {
-                qDebug() << "PendingOTPPairingTask: Full pairing handshake completed successfully";
-                return true;
-            } else {
-                qDebug() << "PendingOTPPairingTask: Final pairing challenge failed:" << finalResp;
-                return false;
-            }
-            
-        } catch (const GfeHttpResponseException& e) {
-            qDebug() << "PendingOTPPairingTask: Pairing handshake HTTP error:" << e.getStatusMessage();
-            return false;
-        } catch (const QtNetworkReplyException& e) {
-            qDebug() << "PendingOTPPairingTask: Pairing handshake network error:" << e.getErrorText();
-            return false;
-        } catch (const std::exception& e) {
-            qDebug() << "PendingOTPPairingTask: Pairing handshake error:" << e.what();
-            return false;
-        }
-    }
-    
     void run()
     {
-        qDebug() << "PendingOTPPairingTask: Starting OTP pairing task for" << m_Computer->name;
-        
         try {
-            // Create NvHTTP instance for this computer
-            NvHTTP http(m_Computer);
-            
-            qDebug() << "PendingOTPPairingTask: Starting Apollo OTP pairing";
-            qDebug() << "PendingOTPPairingTask: PIN from user:" << m_Pin;
-            qDebug() << "PendingOTPPairingTask: Passphrase from user:" << m_Passphrase;
-            
-            // Generate a 16-byte salt
-            QByteArray saltBytes(16, 0);
-            for (int i = 0; i < 16; i++) {
-                saltBytes[i] = QRandomGenerator::global()->bounded(256);
+            NvPairingManager pairingManager(&m_Computer);
+            switch (pairingManager.pair(m_Computer.appVersion, m_Pin, m_Computer.serverCert, &m_Passphrase))
+            {
+            case NvPairingManager::PairState::PAIRED:
+                emit paired(m_Computer.serverCert);
+                break;
+            case NvPairingManager::PairState::PIN_WRONG:
+                emit failed(notAcceptedText());
+                break;
+            case NvPairingManager::PairState::OTP_NOT_ACTIVE:
+                emit failed(notActiveText());
+                break;
+            case NvPairingManager::PairState::OTP_NOT_AVAILABLE:
+                emit failed(notAvailableText());
+                break;
+            case NvPairingManager::PairState::FAILED:
+            case NvPairingManager::PairState::ALREADY_IN_PROGRESS:
+                emit failed(pairingOtherErrorText());
+                break;
             }
-            QString saltStr = saltBytes.toHex();
-            
-            // Generate the OTP hash
-            QString plainText = m_Pin + saltStr + m_Passphrase;
-            QCryptographicHash hash(QCryptographicHash::Sha256);
-            hash.addData(plainText.toUtf8());
-            QString otpHash = hash.result().toHex().toUpper();
-            
-            qDebug() << "PendingOTPPairingTask: Generated OTP hash:" << otpHash;
-            qDebug() << "PendingOTPPairingTask: Using salt:" << saltStr;
-            
-            // Build the pairing parameters - use consistent device name
-            QString deviceName = QSysInfo::machineHostName();
-            if (deviceName.isEmpty()) {
-                deviceName = "Pheme";
-            }
-            QString pairingParams = QString("devicename=%1&updateState=1&phrase=getservercert&salt=%2&clientcert=%3&otpauth=%4")
-                .arg(deviceName)
-                .arg(saltStr)
-                .arg(QString(IdentityManager::get()->getCertificate().toHex()))
-                .arg(otpHash);
-            
-            qDebug() << "PendingOTPPairingTask: Sending OTP pairing request";
-            
-            QString pairingRequest = http.openConnectionToString(
-                http.m_BaseUrlHttp,
-                "pair",
-                pairingParams,
-                5000
-            );
-            
-            qDebug() << "PendingOTPPairingTask: Received response:" << pairingRequest;
-            
-            // Parse the response
-            if (pairingRequest.isEmpty()) {
-                qDebug() << "PendingOTPPairingTask: OTP pairing failed - no response";
-                emit pairingCompleted(m_Computer, "No response from Apollo server. Please check the server is running and OTP is active.");
-                return;
-            }
-            
-            // Check for specific error cases
-            if (pairingRequest.contains("status_message=\"OTP auth not available.\"")) {
-                qDebug() << "PendingOTPPairingTask: OTP pairing failed - OTP not available";
-                emit pairingCompleted(m_Computer, "OTP is not available or has expired. Please generate a new OTP on the Apollo server.");
-                return;
-            }
-            
-            // Check if pairing was successful
-            if (pairingRequest.contains("<root status_code=\"200\">") && pairingRequest.contains("<paired>1</paired>")) {
-                qDebug() << "PendingOTPPairingTask: OTP pairing successful, extracting server certificate";
-                
-                // Extract the server certificate from the response
-                QRegularExpression certRegex(R"(<plaincert>([A-Fa-f0-9]+)</plaincert>)");
-                QRegularExpressionMatch certMatch = certRegex.match(pairingRequest);
-                
-                if (certMatch.hasMatch()) {
-                    QString serverCertHex = certMatch.captured(1);
-                    QByteArray serverCertBytes = QByteArray::fromHex(serverCertHex.toUtf8());
-                    QSslCertificate serverCert(serverCertBytes);
-                    
-                    if (!serverCert.isNull()) {
-                        // Set the server certificate for HTTPS requests
-                        m_Computer->serverCert = serverCert;
-                        http.setServerCert(serverCert);
-                        
-                        qDebug() << "PendingOTPPairingTask: Server certificate obtained, preparing for full handshake";
-                        
-                        qDebug() << "PendingOTPPairingTask: Server certificate obtained, performing full pairing handshake";
-                        
-                        // Complete the full pairing process like Android client does
-                        if (performFullPairingHandshake(http, saltStr, otpHash, m_Pin)) {
-                            // Lock the computer manager to update the computer's state atomically
-                            QWriteLocker lock(&m_ComputerManager->m_Lock);
-
-                            // Update the computer object with the new cert and paired state
-                            m_Computer->serverCert = serverCert;
-                            m_Computer->pairState = NvComputer::PS_PAIRED;
-
-                            // Unlock before notifying and saving
-                            lock.unlock();
-
-                            qDebug() << "PendingOTPPairingTask: Full pairing handshake successful, saving host";
-                            
-                            // Persist the newly paired computer
-                            m_ComputerManager->saveHost(m_Computer);
-                            
-                            qDebug() << "PendingOTPPairingTask: Computer saved, notifying UI";
-                            
-                            // Notify the UI that the computer state has changed
-                            m_ComputerManager->handleComputerStateChanged(m_Computer);
-                            
-                            qDebug() << "PendingOTPPairingTask: Emitting pairingCompleted signal with success";
-                            
-                            emit pairingCompleted(m_Computer, QString());
-                            return;
-                        } else {
-                            qDebug() << "PendingOTPPairingTask: Full pairing handshake failed";
-                            emit pairingCompleted(m_Computer, "Apollo pairing handshake failed");
-                            return;
-                        }
-                    } else {
-                        qDebug() << "PendingOTPPairingTask: Invalid server certificate received";
-                        emit pairingCompleted(m_Computer, "Invalid server certificate received from Apollo server");
-                        return;
-                    }
-                } else {
-                    qDebug() << "PendingOTPPairingTask: No server certificate found in response";
-                    emit pairingCompleted(m_Computer, "Server certificate not found in Apollo response");
-                    return;
-                }
-            } else {
-                qDebug() << "PendingOTPPairingTask: OTP pairing failed with response:" << pairingRequest;
-                emit pairingCompleted(m_Computer, "Apollo OTP pairing failed: " + pairingRequest);
-                return;
-            }
-            
         } catch (const GfeHttpResponseException& e) {
-            QString errorMsg = QString("Apollo OTP pairing failed: %1 (Code: %2)")
-                                .arg(e.getStatusMessage())
-                                .arg(e.getStatusCode());
-            qDebug() << "PendingOTPPairingTask: HTTP error:" << errorMsg;
-            emit pairingCompleted(m_Computer, errorMsg);
+            qWarning() << "PendingOTPPairingTask: HTTP error:" << e.getStatusCode();
+            emit failed(pairingOtherErrorText());
         } catch (const QtNetworkReplyException& e) {
-            QString errorMsg = QString("Apollo OTP pairing network error: %1")
-                                .arg(e.getErrorText());
-            qDebug() << "PendingOTPPairingTask: Network error:" << errorMsg;
-            emit pairingCompleted(m_Computer, errorMsg);
+            qWarning() << "PendingOTPPairingTask: Network error:" << int(e.getError());
+            emit failed(pairingNetworkErrorText(e.getError()));
         } catch (const std::exception& e) {
-            QString errorMsg = QString("Apollo OTP pairing error: %1").arg(e.what());
-            qDebug() << "PendingOTPPairingTask: General error:" << errorMsg;
-            emit pairingCompleted(m_Computer, errorMsg);
+            qWarning() << "PendingOTPPairingTask: General error:" << e.what();
+            emit failed(pairingOtherErrorText());
         }
     }
 
-    ComputerManager* m_ComputerManager;
-    NvComputer* m_Computer;
+    NvComputer m_Computer;
     QString m_Pin;
     QString m_Passphrase;
 };
 
-void ComputerManager::pairHostWithOTP(NvComputer* computer, QString pin, QString passphrase)
+int ComputerManager::pairHostWithOTP(NvComputer* computer, QString pin, QString passphrase)
 {
     // Punt to a worker thread to avoid stalling the
     // UI while waiting for OTP pairing to complete
-    PendingOTPPairingTask* pairing = new PendingOTPPairingTask(this, computer, pin, passphrase);
-    QThreadPool::globalInstance()->start(pairing);
+    return startPairing<PendingOTPPairingTask>(computer, pin, passphrase);
 }
 
 class PendingQuitTask : public QObject, public QRunnable
@@ -1121,11 +794,10 @@ class PendingQuitTask : public QObject, public QRunnable
     Q_OBJECT
 
 public:
-    PendingQuitTask(ComputerManager* computerManager, NvComputer* computer)
+    // Has its own copy: the computer can be deleted meanwhile
+    PendingQuitTask(const NvComputer& computer)
         : m_Computer(computer)
     {
-        connect(this, &PendingQuitTask::quitAppFailed,
-                computerManager, &ComputerManager::quitAppCompleted);
     }
 
 signals:
@@ -1134,43 +806,47 @@ signals:
 private:
     void run()
     {
-        NvHTTP http(m_Computer);
+        NvHTTP http(&m_Computer);
 
         try {
-            if (m_Computer->currentGameId != 0) {
-                http.quitApp();
-            }
+            http.quitApp();
         } catch (const GfeHttpResponseException& e) {
-            {
-                QWriteLocker lock(&m_Computer->lock);
-                m_Computer->pendingQuit = false;
-            }
             if (e.getStatusCode() == 599) {
                 // 599 is a special code we make a custom message for
-                emit quitAppFailed(tr("The running game wasn't started by this PC. "
-                                      "You must quit the game on the host PC manually or use the device that originally started the game."));
+                emit quitAppFailed(tr("Another device started this game. Quit it there, or on the PC."));
             }
             else {
                 emit quitAppFailed(e.toQString());
             }
         } catch (const QtNetworkReplyException& e) {
-            {
-                QWriteLocker lock(&m_Computer->lock);
-                m_Computer->pendingQuit = false;
-            }
             emit quitAppFailed(e.toQString());
         }
     }
 
-    NvComputer* m_Computer;
+    NvComputer m_Computer;
 };
 
 void ComputerManager::quitRunningApp(NvComputer* computer)
 {
-    QWriteLocker lock(&computer->lock);
-    computer->pendingQuit = true;
+    PendingQuitTask* quit;
+    {
+        QWriteLocker lock(&computer->lock);
+        if (computer->currentGameId == 0) {
+            // It has ended by itself. Queued, as every other answer comes after this call.
+            QMetaObject::invokeMethod(this, [this] { emit quitAppCompleted(QVariant()); }, Qt::QueuedConnection);
+            return;
+        }
+        computer->pendingQuit = true;
+        quit = new PendingQuitTask(*computer);
+    }
 
-    PendingQuitTask* quit = new PendingQuitTask(this, computer);
+    connect(quit, &PendingQuitTask::quitAppFailed, this, [this, computer](QString error) {
+        if (isKnown(computer)) {
+            QWriteLocker lock(&computer->lock);
+            computer->pendingQuit = false;
+        }
+        emit quitAppCompleted(error);
+    });
     QThreadPool::globalInstance()->start(quit);
 }
 
@@ -1319,6 +995,7 @@ private:
             QReadLocker lock(&m_ComputerManager->m_Lock);
             existingComputer = m_ComputerManager->m_KnownHosts.value(newComputer->uuid);
             if (existingComputer != nullptr) {
+                QReadLocker computerLock(&existingComputer->lock);
                 http.setServerCert(existingComputer->serverCert);
             }
         }
@@ -1394,6 +1071,9 @@ private:
             if (existingComputer != nullptr) {
                 // Fold it into the existing PC
                 bool changed = existingComputer->update(*newComputer);
+                if (changed) {
+                    qInfo() << newComputer->name << "is now at" << newComputer->activeAddress.toString();
+                }
                 delete newComputer;
 
                 // Drop the lock before notifying
@@ -1406,11 +1086,13 @@ private:
 
                 // Tell our client if something changed
                 if (changed) {
-                    qInfo() << existingComputer->name << "is now at" << existingComputer->activeAddress.toString();
                     emit computerStateChanged(existingComputer);
                 }
             }
             else {
+                // For later: the user can delete the new PC as soon as we drop the lock
+                const NvComputer copy(*newComputer);
+
                 // Store this in our active sets
                 m_ComputerManager->m_KnownHosts[newComputer->uuid] = newComputer;
 
@@ -1422,11 +1104,14 @@ private:
 
                 // If this wasn't added via mDNS but it is a RFC 1918 IPv4 address and not a VPN,
                 // go ahead and do the STUN request now to populate an external address.
-                if (!m_Mdns && addressIsSiteLocalV4 && newComputer->getActiveAddressReachability() != NvComputer::RI_VPN) {
+                if (!m_Mdns && addressIsSiteLocalV4 && copy.getActiveAddressReachability() != NvComputer::RI_VPN) {
                     quint32 addr;
                     int err = LiFindExternalAddressIP4("stun.moonlight-stream.org", 3478, &addr);
                     if (err == 0) {
-                        newComputer->setRemoteAddress(QHostAddress(qFromBigEndian(addr)));
+                        QReadLocker lock(&m_ComputerManager->m_Lock);
+                        if (m_ComputerManager->m_KnownHosts.value(copy.uuid) == newComputer) {
+                            newComputer->setRemoteAddress(QHostAddress(qFromBigEndian(addr)));
+                        }
                     }
                     else {
                         qWarning() << "STUN failed to get WAN address:" << err;
@@ -1519,7 +1204,7 @@ QString ComputerManager::exportCredentialFile(const QUrl& fileUrl, const QString
         }
     }
     if (bundle.hostsIni.isEmpty()) {
-        return tr("Pair with a host before exporting.");
+        return tr("Pair with a PC first, then export.");
     }
 
     IdentityManager* identity = IdentityManager::get();
@@ -1529,12 +1214,12 @@ QString ComputerManager::exportCredentialFile(const QUrl& fileUrl, const QString
 
     QByteArray data = CredentialFile::write(bundle, passphrase);
     if (data.isEmpty()) {
-        return tr("Could not encrypt the credential file.");
+        return tr("The credential file couldn't be encrypted.");
     }
 
     QSaveFile file(fileUrl.toLocalFile());
     if (!file.open(QIODevice::WriteOnly) || file.write(data) != data.size() || !file.commit()) {
-        return tr("Could not write the file: %1").arg(file.errorString());
+        return tr("The file couldn't be saved: %1").arg(file.errorString());
     }
 
     qInfo() << "Exported credential file with" << bundle.hostsIni.size() << "host(s)";
@@ -1545,7 +1230,7 @@ QString ComputerManager::importCredentialFile(const QUrl& fileUrl, const QString
 {
     QFile file(fileUrl.toLocalFile());
     if (!file.open(QIODevice::ReadOnly)) {
-        return tr("Could not open the file.");
+        return tr("The file couldn't be opened.");
     }
 
     CredentialBundle bundle;

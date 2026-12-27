@@ -17,12 +17,25 @@
 #include <QNetworkProxy>
 #include <QSysInfo>
 #include <QRandomGenerator>
+#include <QRegularExpression>
+
+#include <atomic>
 
 #define FAST_FAIL_TIMEOUT_MS 2000
 #define REQUEST_TIMEOUT_MS 5000
 #define LAUNCH_TIMEOUT_MS 120000
 #define RESUME_TIMEOUT_MS 30000
 #define QUIT_TIMEOUT_MS 30000
+
+// A request that begins after that signal doesn't hear it
+static std::atomic_bool s_AboutToQuit;
+
+QString NvHTTP::hideSecrets(QString text)
+{
+    static const QRegularExpression secrets("\\b(salt|otpauth|passphrase|rikey|rikeyid)=[^&\\s\"]*",
+                                            QRegularExpression::CaseInsensitiveOption);
+    return text.replace(secrets, "\\1=(hidden)");
+}
 
 NvHTTP::NvHTTP(NvAddress address, uint16_t httpsPort, QSslCertificate serverCert) :
     m_ServerCert(serverCert)
@@ -38,6 +51,11 @@ NvHTTP::NvHTTP(NvAddress address, uint16_t httpsPort, QSslCertificate serverCert
     m_Nam.setProxy(noProxy);
 
     connect(&m_Nam, &QNetworkAccessManager::sslErrors, this, &NvHTTP::handleSslErrors);
+
+    // Once, for all of them
+    static const QMetaObject::Connection quitting =
+        connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, [] { s_AboutToQuit = true; });
+    Q_UNUSED(quitting)
 }
 
 NvHTTP::NvHTTP(NvComputer* computer) :
@@ -141,17 +159,35 @@ NvHTTP::getServerInfo(NvLogLevel logLevel, bool fastFail)
     // Check if we have a pinned cert and HTTPS port for this host yet
     if (!m_ServerCert.isNull() && httpsPort() != 0)
     {
-        // If we have a server cert, we must use HTTPS.
-        serverInfo = openConnectionToString(m_BaseUrlHttps,
-                                            "serverinfo",
-                                            deviceNameParam,
-                                            fastFail ? FAST_FAIL_TIMEOUT_MS : REQUEST_TIMEOUT_MS,
-                                            logLevel);
-        // Only log response if not suppressing output (polling requests use NVLL_NONE)
-        if (logLevel != NvLogLevel::NVLL_NONE) {
-            qInfo() << "getServerInfo HTTPS response:" << serverInfo;
+        try {
+            // If we have a server cert, we must use HTTPS.
+            serverInfo = openConnectionToString(m_BaseUrlHttps,
+                                                "serverinfo",
+                                                deviceNameParam,
+                                                fastFail ? FAST_FAIL_TIMEOUT_MS : REQUEST_TIMEOUT_MS,
+                                                logLevel);
+            // Only log response if not suppressing output (polling requests use NVLL_NONE)
+            if (logLevel != NvLogLevel::NVLL_NONE) {
+                qInfo() << "getServerInfo HTTPS response:" << serverInfo;
+            }
+            verifyResponseStatus(serverInfo);
+        } catch (const GfeHttpResponseException& e) {
+            if (e.getStatusCode() != 401) {
+                throw;
+            }
+            // The PC has forgotten this device or has a new certificate. Over HTTP it says that it
+            // isn't paired, so the user can pair it again.
+            serverInfo = openConnectionToString(m_BaseUrlHttp,
+                                                "serverinfo",
+                                                deviceNameParam,
+                                                fastFail ? FAST_FAIL_TIMEOUT_MS : REQUEST_TIMEOUT_MS,
+                                                logLevel);
+            verifyResponseStatus(serverInfo);
+            // Nothing proves who answers over HTTP, so nobody is paired because of it
+            if (getXmlString(serverInfo, "PairStatus") == "1") {
+                throw;
+            }
         }
-        verifyResponseStatus(serverInfo);
     }
     else
     {
@@ -226,7 +262,7 @@ NvHTTP::startApp(QString verb,
     //            QString::number(streamConfig->height) + "x";
     
     // Handle fractional refresh rate for Apollo servers
-    if (prefs->enableFractionalRefreshRate) {
+    if (prefs->isFrameRateFractional()) {
         // Send fractional rate directly (Apollo will handle the conversion)
         baseParams += QString::number(prefs->customRefreshRate, 'f', 2);
         qInfo() << "Using fractional refresh rate:" << prefs->customRefreshRate << "Hz";
@@ -548,7 +584,7 @@ NvHTTP::openConnection(QUrl baseUrl,
     // Suppress debug output for polling requests to reduce log noise
     bool suppressDebugOutput = (logLevel == NvLogLevel::NVLL_NONE);
     if (!suppressDebugOutput) {
-        qDebug() << "NvHTTP::openConnection - URL:" << baseUrl.toString() << "Command:" << command << "Arguments:" << arguments;
+        qDebug() << "NvHTTP::openConnection - URL:" << baseUrl.toString() << "Command:" << command << "Arguments:" << hideSecrets(arguments);
     }
 
     // Port must be set
@@ -608,15 +644,18 @@ NvHTTP::openConnection(QUrl baseUrl,
         QTimer::singleShot(timeoutMs, &loop, &QEventLoop::quit);
     }
     if (logLevel >= NvLogLevel::NVLL_VERBOSE) {
-        qInfo() << "Executing request:" << url.toString();
+        qInfo() << "Executing request:" << hideSecrets(url.toString());
     }
-    loop.exec(QEventLoop::ExcludeUserInputEvents);
+    // Those with a time limit still go on: the end of a stream quits its game then
+    if (timeoutMs || !s_AboutToQuit) {
+        loop.exec(QEventLoop::ExcludeUserInputEvents);
+    }
 
     // Abort the request if it timed out
     if (!reply->isFinished())
     {
         if (logLevel >= NvLogLevel::NVLL_ERROR) {
-            qWarning() << "Aborting timed out request for" << url.toString();
+            qWarning() << "Aborting timed out request for" << hideSecrets(url.toString());
         }
         reply->abort();
     }
@@ -645,7 +684,8 @@ NvHTTP::openConnection(QUrl baseUrl,
             throw exception;
         }
         else {
-            QtNetworkReplyException exception(reply->error(), reply->errorString());
+            // Qt's text can have the whole address in it
+            QtNetworkReplyException exception(reply->error(), hideSecrets(reply->errorString()));
             delete reply;
             throw exception;
         }

@@ -75,34 +75,37 @@ QString ServerPermissions::formatPermissions(quint32 permissions, bool showHex)
 QString ServerPermissions::getDetailedPermissions(quint32 permissions)
 {
     QStringList lines;
+    const auto permission = [](const QString& name, bool allowed) {
+        return QString("  • %1: %2").arg(name, allowed ? tr("✓ Enabled") : tr("✗ Disabled"));
+    };
     
     // Input capabilities with enhanced formatting
     lines << "";  // Start with spacing
     lines << tr("INPUT CAPABILITIES");
     lines << tr("─────────────────");
-    lines << QString("  • Controller: %1").arg(hasPermission(permissions, CONTROLLER_INPUT) ? "✓ Enabled" : "✗ Disabled");
-    lines << QString("  • Touch: %1").arg(hasPermission(permissions, TOUCH_INPUT) ? "✓ Enabled" : "✗ Disabled");
-    lines << QString("  • Pen: %1").arg(hasPermission(permissions, PEN_INPUT) ? "✓ Enabled" : "✗ Disabled");
-    lines << QString("  • Mouse: %1").arg(hasPermission(permissions, MOUSE_INPUT) ? "✓ Enabled" : "✗ Disabled");
-    lines << QString("  • Keyboard: %1").arg(hasPermission(permissions, KEYBOARD_INPUT) ? "✓ Enabled" : "✗ Disabled");
+    lines << permission(tr("Controller"), hasPermission(permissions, CONTROLLER_INPUT));
+    lines << permission(tr("Touch"), hasPermission(permissions, TOUCH_INPUT));
+    lines << permission(tr("Pen"), hasPermission(permissions, PEN_INPUT));
+    lines << permission(tr("Mouse"), hasPermission(permissions, MOUSE_INPUT));
+    lines << permission(tr("Keyboard"), hasPermission(permissions, KEYBOARD_INPUT));
     
     lines << ""; // Empty line for spacing
     
     // System capabilities with enhanced formatting
     lines << tr("SYSTEM CAPABILITIES");
     lines << tr("──────────────────");
-    lines << QString("  • Clipboard Read: %1").arg(hasPermission(permissions, CLIPBOARD_READ) ? "✓ Enabled" : "✗ Disabled");
-    lines << QString("  • Clipboard Write: %1").arg(hasPermission(permissions, CLIPBOARD_SET) ? "✓ Enabled" : "✗ Disabled");
-    lines << QString("  • Server Commands: %1").arg(hasPermission(permissions, SERVER_COMMAND) ? "✓ Enabled" : "✗ Disabled");
+    lines << permission(tr("Clipboard Read"), hasPermission(permissions, CLIPBOARD_READ));
+    lines << permission(tr("Clipboard Write"), hasPermission(permissions, CLIPBOARD_SET));
+    lines << permission(tr("Server Commands"), hasPermission(permissions, SERVER_COMMAND));
     
     lines << ""; // Empty line for spacing
     
     // App management capabilities with enhanced formatting
     lines << tr("APP MANAGEMENT");
     lines << tr("─────────────");
-    lines << QString("  • List Apps: %1").arg(hasPermission(permissions, LIST_APPS) ? "✓ Enabled" : "✗ Disabled");
-    lines << QString("  • View Streams: %1").arg((permissions & (VIEW_STREAMS | LIST_APPS)) != 0 ? "✓ Enabled" : "✗ Disabled");
-    lines << QString("  • Launch Apps: %1").arg((permissions & (LAUNCH_APPS | VIEW_STREAMS | LIST_APPS)) != 0 ? "✓ Enabled" : "✗ Disabled");
+    lines << permission(tr("List Apps"), hasPermission(permissions, LIST_APPS));
+    lines << permission(tr("View Streams"), (permissions & (VIEW_STREAMS | LIST_APPS)) != 0);
+    lines << permission(tr("Launch Apps"), (permissions & (LAUNCH_APPS | VIEW_STREAMS | LIST_APPS)) != 0);
     
     return lines.join('\n');
 }

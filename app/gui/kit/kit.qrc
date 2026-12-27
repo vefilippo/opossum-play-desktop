@@ -1,0 +1,33 @@
+<RCC>
+    <qresource prefix="/gui/kit">
+        <file>qmldir</file>
+        <file>Theme.qml</file>
+        <file>FocusRing.qml</file>
+        <file>KitBusy.qml</file>
+        <file>KitButton.qml</file>
+        <file>KitCard.qml</file>
+        <file>KitChoice.qml</file>
+        <file>KitControl.qml</file>
+        <file>KitDialog.qml</file>
+        <file>KitField.qml</file>
+        <file>KitFocus.js</file>
+        <file>KitFocusArea.qml</file>
+        <file>KitHeading.qml</file>
+        <file>KitList.qml</file>
+        <file>KitMenu.qml</file>
+        <file>KitMeter.qml</file>
+        <file>KitNavItem.qml</file>
+        <file>KitPressable.qml</file>
+        <file>KitRow.qml</file>
+        <file>KitScrollBar.qml</file>
+        <file>KitSelect.qml</file>
+        <file>KitSlider.qml</file>
+        <file>KitSwitch.qml</file>
+        <file>KitText.qml</file>
+        <file alias="fonts/Figtree-Regular.ttf">../../res/fonts/Figtree-Regular.ttf</file>
+        <file alias="fonts/Figtree-Medium.ttf">../../res/fonts/Figtree-Medium.ttf</file>
+        <file alias="fonts/Figtree-Bold.ttf">../../res/fonts/Figtree-Bold.ttf</file>
+        <file alias="fonts/BricolageGrotesque-SemiBold.ttf">../../res/fonts/BricolageGrotesque-SemiBold.ttf</file>
+        <file alias="fonts/BricolageGrotesque-ExtraBold.ttf">../../res/fonts/BricolageGrotesque-ExtraBold.ttf</file>
+    </qresource>
+</RCC>

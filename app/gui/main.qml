@@ -1,6 +1,5 @@
 import QtQuick 2.9
 import QtQuick.Controls 2.2
-import QtQuick.Layouts 1.3
 import QtQuick.Window 2.2
 import QtQuick.Controls.Material 2.2
 
@@ -10,13 +9,15 @@ import StreamingPreferences 1.0
 import SystemProperties 1.0
 import SdlGamepadKeyNavigation 1.0
 
+import "qrc:/gui/kit"
+import "qrc:/gui/kit/KitFocus.js" as Focus
+
 ApplicationWindow {
     property bool pollingActive: false
 
-    // Set by SettingsView to force the back operation to pop all
-    // pages except the initial view. This is required when doing
-    // a retranslate() because AppView breaks for some reason.
-    property bool clearOnBack: false
+    // The version that can be downloaded, or "", and where
+    property string updateVersion: ""
+    property string updateUrl: ""
 
     id: window
     width: 1280
@@ -24,9 +25,8 @@ ApplicationWindow {
 
     // This function runs prior to creation of the initial StackView item
     function doEarlyInit() {
-        // Override the background color to Material 2 colors for Qt 6.5+
-        // in order to improve contrast between GFE's placeholder box art
-        // and the background of the app grid.
+        // The Material style of Qt 6.5 and later has other colors. The pages of a stream
+        // and the dialogs that aren't in the kit's style yet keep the grey of the older one.
         if (SystemProperties.usesMaterial3Theme) {
             Material.background = "#303030"
         }
@@ -67,34 +67,16 @@ ApplicationWindow {
             unmappedGamepadDialog.unmappedGamepads = SystemProperties.unmappedGamepads
             unmappedGamepadDialog.open()
         }
-    }
-  
-    // It would be better to use TextMetrics here, but it always lays out
-    // the text slightly more compactly than real Text does in ToolTip,
-    // causing unexpected line breaks to be inserted
-    Text {
-        id: tooltipTextLayoutHelper
-        visible: false
-        font: ToolTip.toolTip.font
-        text: ToolTip.toolTip.text
+
+        AutoUpdateChecker.start()
     }
 
-    // This configures the maximum width of the singleton attached QML ToolTip. If left unconstrained,
-    // it will never insert a line break and just extend on forever.
-    // Note: ToolTip must be attached to an Item, not ApplicationWindow
-    Item {
-        id: tooltipHelper
-        ToolTip.toolTip.contentWidth: Math.min(tooltipTextLayoutHelper.width, 400)
-    }
-
-    function goBack() {
-        if (clearOnBack) {
-            // Pop all items except the first one
-            stackView.pop(null)
-            clearOnBack = false
-        }
-        else {
-            stackView.pop()
+    Connections {
+        target: AutoUpdateChecker
+        // The signal is called onUpdateAvailable
+        function onOnUpdateAvailable(version, url) {
+            window.updateUrl = url
+            window.updateVersion = version
         }
     }
 
@@ -108,42 +90,47 @@ ApplicationWindow {
             // the initial view and pushing it to the StackView
             doEarlyInit()
             push(initialView)
+            if (isHome(currentItem)) {
+                currentItem.updateVersion = Qt.binding(function() { return window.updateVersion })
+                currentItem.settingsRequested.connect(openSettings)
+                currentItem.helpRequested.connect(openHelp)
+                currentItem.updateRequested.connect(openUpdate)
+            }
         }
 
         onCurrentItemChanged: {
             // Ensure focus travels to the next view when going back
             if (currentItem) {
-                currentItem.forceActiveFocus()
+                Focus.give(currentItem, Qt.OtherFocusReason)
             }
         }
 
-        Keys.onEscapePressed: {
+        function leave(event) {
+            // A key that is held down leaves one page only
+            if (event.isAutoRepeat) {
+                return
+            }
+
             if (depth > 1) {
-                goBack()
+                pop()
             }
             else {
                 quitConfirmationDialog.open()
             }
         }
 
-        Keys.onBackPressed: {
-            if (depth > 1) {
-                goBack()
-            }
-            else {
-                quitConfirmationDialog.open()
-            }
-        }
+        Keys.onEscapePressed: (event) => leave(event)
+        Keys.onBackPressed: (event) => leave(event)
 
         Keys.onMenuPressed: {
-            settingsButton.clicked()
+            openSettings()
         }
 
         // This is a keypress we've reserved for letting the
         // SdlGamepadKeyNavigation object tell us to show settings
         // when Menu is consumed by a focused control.
         Keys.onHangupPressed: {
-            settingsButton.clicked()
+            openSettings()
         }
     }
 
@@ -219,232 +206,92 @@ ApplicationWindow {
         return str.startsWith(className + "(") || str.startsWith(className + "_QML");
     }
 
-    function navigateTo(url, objectType)
+    function openHelp()
     {
-        var existingItem = stackView.find(function(item, index) {
-            return qmltypeof(item, objectType)
-        })
-
-        if (existingItem !== null) {
-            // Pop to the existing item
-            stackView.pop(existingItem)
-        }
-        else {
-            // Create a new item
-            stackView.push(url)
+        if (SystemProperties.hasBrowser) {
+            Qt.openUrlExternally("https://github.com/vefilippo/pheme/blob/publish/docs/help.md")
         }
     }
 
-    header: ToolBar {
-        id: toolBar
-        height: 60
-        anchors.topMargin: 5
-        anchors.bottomMargin: 5
+    function openUpdate()
+    {
+        if (SystemProperties.hasBrowser) {
+            Qt.openUrlExternally(updateUrl)
+        }
+    }
 
-        Label {
-            id: titleLabel
-            visible: toolBar.width > 700
-            anchors.fill: parent
-            text: stackView.currentItem.objectName
-            font.pointSize: 20
-            elide: Label.ElideRight
-            horizontalAlignment: Qt.AlignHCenter
-            verticalAlignment: Qt.AlignVCenter
+    // Pages with "mustStay" must not be left for another one
+    function canLeave()
+    {
+        return !stackView.currentItem || !stackView.currentItem.mustStay
+    }
+
+    // The first page, unless the app was started from the command line
+    function home()
+    {
+        var first = stackView.get(0)
+        return isHome(first) ? first : null
+    }
+
+    function openSettings()
+    {
+        // Not over a stream that starts or a game that quits: that page would be closed in the place
+        // of Settings, or quit the game a second time
+        if (!canLeave()) {
+            return
         }
 
-        RowLayout {
-            spacing: 10
-            anchors.leftMargin: 10
-            anchors.rightMargin: 10
-            anchors.fill: parent
+        var existingPage = stackView.find(function(item, index) {
+            return isSettings(item)
+        })
 
-            NavigableToolButton {
-                // Only make the button visible if the user has navigated somewhere.
-                visible: stackView.depth > 1
+        if (existingPage !== null) {
+            stackView.pop(existingPage)
+            return
+        }
 
-                iconSource: "qrc:/res/arrow_left.svg"
-
-                onClicked: goBack()
-
-                Keys.onDownPressed: {
-                    stackView.currentItem.forceActiveFocus(Qt.TabFocus)
-                }
+        var page = stackView.push("qrc:/gui/settings/SettingsPage.qml",
+                                  { selectedPc: Qt.binding(function() {
+                                      var page = home()
+                                      return page ? page.selectedPc : null
+                                  }) })
+        page.back.connect(function() {
+            // Not again while it slides out
+            if (stackView.currentItem === page) {
+                stackView.pop()
             }
+        })
+    }
 
-            // This label will appear when the window gets too small and
-            // we need to ensure the toolbar controls don't collide
-            Label {
-                id: titleRowLabel
-                font.pointSize: titleLabel.font.pointSize
-                elide: Label.ElideRight
-                horizontalAlignment: Qt.AlignHCenter
-                verticalAlignment: Qt.AlignVCenter
-                Layout.fillWidth: true
+    function isSettings(item)
+    {
+        return !!item && qmltypeof(item, "SettingsPage")
+    }
 
-                // We need this label to always be visible so it can occupy
-                // the remaining space in the RowLayout. To "hide" it, we
-                // just set the text to empty string.
-                text: !titleLabel.visible ? stackView.currentItem.objectName : ""
-            }
+    function isHome(item)
+    {
+        return !!item && qmltypeof(item, "HomePage")
+    }
 
-            Label {
-                id: versionLabel
-                visible: qmltypeof(stackView.currentItem, "SettingsView")
-                text: qsTr("Version %1").arg(SystemProperties.versionString)
-                font.pointSize: 12
-                horizontalAlignment: Qt.AlignRight
-                verticalAlignment: Qt.AlignVCenter
-            }
-
-            NavigableToolButton {
-                id: discordButton
-                visible: false // Temporarily disabled for Artemis
-
-                iconSource: "qrc:/res/discord.svg"
-
-                ToolTip.delay: 1000
-                ToolTip.timeout: 3000
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Join our community on Discord")
-
-                // TODO need to make sure browser is brought to foreground.
-                onClicked: Qt.openUrlExternally("https://moonlight-stream.org/discord");
-
-                Keys.onDownPressed: {
-                    stackView.currentItem.forceActiveFocus(Qt.TabFocus)
-                }
-            }
-
-            NavigableToolButton {
-                id: addPcButton
-                visible: qmltypeof(stackView.currentItem, "PcView")
-
-                iconSource:  "qrc:/res/ic_add_to_queue_white_48px.svg"
-
-                ToolTip.delay: 1000
-                ToolTip.timeout: 3000
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Add PC manually") + (newPcShortcut.nativeText ? (" ("+newPcShortcut.nativeText+")") : "")
-
-                Shortcut {
-                    id: newPcShortcut
-                    sequence: StandardKey.New
-                    onActivated: addPcButton.clicked()
-                }
-
-                onClicked: {
-                    addPcDialog.open()
-                }
-
-                Keys.onDownPressed: {
-                    stackView.currentItem.forceActiveFocus(Qt.TabFocus)
-                }
-            }
-
-            NavigableToolButton {
-                property string browserUrl: ""
-
-                id: updateButton
-
-                iconSource: "qrc:/res/update.svg"
-
-                ToolTip.delay: 1000
-                ToolTip.timeout: 3000
-                ToolTip.visible: hovered || visible
-
-                // Invisible until we get a callback notifying us that
-                // an update is available
-                visible: false
-
-                onClicked: {
-                    if (SystemProperties.hasBrowser) {
-                        Qt.openUrlExternally(browserUrl);
-                    }
-                }
-
-                function updateAvailable(version, url)
-                {
-                    ToolTip.text = qsTr("Update available for Pheme: Version %1").arg(version)
-                    updateButton.browserUrl = url
-                    updateButton.visible = true
-                }
-
-                Component.onCompleted: {
-                    AutoUpdateChecker.onUpdateAvailable.connect(updateAvailable)
-                    AutoUpdateChecker.start()
-                }
-
-                Keys.onDownPressed: {
-                    stackView.currentItem.forceActiveFocus(Qt.TabFocus)
-                }
-            }
-
-            NavigableToolButton {
-                id: helpButton
-                visible: SystemProperties.hasBrowser
-
-                iconSource: "qrc:/res/question_mark.svg"
-
-                ToolTip.delay: 1000
-                ToolTip.timeout: 3000
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Help") + (helpShortcut.nativeText ? (" ("+helpShortcut.nativeText+")") : "")
-
-                Shortcut {
-                    id: helpShortcut
-                    sequence: StandardKey.HelpContents
-                    onActivated: helpButton.clicked()
-                }
-
-                // TODO need to make sure browser is brought to foreground.
-                onClicked: Qt.openUrlExternally("https://github.com/vefilippo/pheme/blob/publish/docs/help.md");
-
-                Keys.onDownPressed: {
-                    stackView.currentItem.forceActiveFocus(Qt.TabFocus)
-                }
-            }
-
-            NavigableToolButton {
-                // TODO: Implement gamepad mapping then unhide this button
-                visible: false
-
-                ToolTip.delay: 1000
-                ToolTip.timeout: 3000
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Gamepad Mapper")
-
-                iconSource: "qrc:/res/ic_videogame_asset_white_48px.svg"
-
-                onClicked: navigateTo("qrc:/gui/GamepadMapper.qml", "GamepadMapper")
-
-                Keys.onDownPressed: {
-                    stackView.currentItem.forceActiveFocus(Qt.TabFocus)
-                }
-            }
-
-            NavigableToolButton {
-                id: settingsButton
-
-                iconSource:  "qrc:/res/settings.svg"
-
-                onClicked: navigateTo("qrc:/gui/SettingsView.qml", "SettingsView")
-
-                Keys.onDownPressed: {
-                    stackView.currentItem.forceActiveFocus(Qt.TabFocus)
-                }
-
-                Shortcut {
-                    id: settingsShortcut
-                    sequence: StandardKey.Preferences
-                    onActivated: settingsButton.clicked()
-                }
-
-                ToolTip.delay: 1000
-                ToolTip.timeout: 3000
-                ToolTip.visible: hovered
-                ToolTip.text: qsTr("Settings") + (settingsShortcut.nativeText ? (" ("+settingsShortcut.nativeText+")") : "")
+    Shortcut {
+        sequence: StandardKey.New
+        onActivated: {
+            var page = home()
+            if (page && canLeave()) {
+                page.addConsole()
             }
         }
+    }
+
+    Shortcut {
+        sequence: StandardKey.HelpContents
+        onActivated: openHelp()
+    }
+
+    Shortcut {
+        id: settingsShortcut
+        sequence: StandardKey.Preferences
+        onActivated: openSettings()
     }
 
     ErrorMessageDialog {
@@ -482,11 +329,11 @@ ApplicationWindow {
     }
 
     // This dialog appears when quitting via keyboard or gamepad button
-    NavigableMessageDialog {
+    KitDialog {
         id: quitConfirmationDialog
-        standardButtons: Dialog.Yes | Dialog.No
-        text: qsTr("Are you sure you want to quit?")
-        // For keyboard/gamepad navigation
+        title: qsTr("Quit Opossum Play?")
+        acceptText: qsTr("Quit")
+        rejectText: qsTr("Cancel")
         onAccepted: Qt.quit()
     }
 
@@ -494,9 +341,8 @@ ApplicationWindow {
     // dies can trigger bugs in Qt 5.12 that cause the app to crash. For now, we will
     // host this dialog in a QML component that is never destroyed.
     //
-    // To repro: Start a stream, cut the network connection to trigger the "Connection
-    // terminated" dialog, wait until the app grid times out back to the PC grid, then
-    // try to dismiss the dialog.
+    // It opens when the page of the stream has just been left, and stays open over the
+    // home page.
     ErrorMessageDialog {
         id: streamSegueErrorDialog
 
@@ -510,49 +356,6 @@ ApplicationWindow {
             // StreamSegue assumes its dialog will be re-created each time we
             // start streaming, so fake it by wiping out the text each time.
             text = ""
-        }
-    }
-
-    NavigableDialog {
-        id: addPcDialog
-        property string label: qsTr("Enter the IP address of your host PC:")
-
-        standardButtons: Dialog.Ok | Dialog.Cancel
-
-        onOpened: {
-            // Force keyboard focus on the textbox so keyboard navigation works
-            editText.forceActiveFocus()
-        }
-
-        onClosed: {
-            editText.clear()
-        }
-
-        onAccepted: {
-            if (editText.text) {
-                ComputerManager.addNewHostManually(editText.text.trim())
-            }
-        }
-
-        ColumnLayout {
-            Label {
-                text: addPcDialog.label
-                font.bold: true
-            }
-
-            TextField {
-                id: editText
-                Layout.fillWidth: true
-                focus: true
-
-                Keys.onReturnPressed: {
-                    addPcDialog.accept()
-                }
-
-                Keys.onEnterPressed: {
-                    addPcDialog.accept()
-                }
-            }
         }
     }
 }

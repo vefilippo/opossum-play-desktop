@@ -128,8 +128,6 @@ QString OTPPairingManager::generateOTPHash(const QString &pin, const QString &sa
     // Convert to hex string (uppercase to match Android)
     QString hexString = result.toHex().toUpper();
     
-    qDebug() << "OTPPairingManager: Generated OTP hash for PIN:" << pin << "Salt:" << salt;
-    
     return hexString;
 }
 
@@ -147,9 +145,6 @@ void OTPPairingManager::performOTPPairing(NvComputer *computer, const QString &p
     // Generate the OTP hash using the same salt that will be sent in the pairing request
     QString otpHash = generateOTPHash(pin, saltStr, passphrase);
     
-    qDebug() << "OTPPairingManager: Generated OTP hash:" << otpHash;
-    qDebug() << "OTPPairingManager: Using salt:" << saltStr;
-    
     emit pairingProgress("Connecting to server...");
     
     // Send the HTTP pairing request with the correct hash and salt
@@ -165,10 +160,6 @@ void OTPPairingManager::sendOTPPairingRequest(NvComputer *computer, const QStrin
         NvHTTP http(computer);
         
         qDebug() << "OTPPairingManager: Starting Apollo OTP pairing";
-        qDebug() << "OTPPairingManager: PIN from user (server-generated):" << m_currentPin;
-        qDebug() << "OTPPairingManager: Passphrase from user:" << m_currentPassphrase;
-        qDebug() << "OTPPairingManager: Generated OTP hash:" << otpHash;
-        qDebug() << "OTPPairingManager: Using salt:" << salt;
         qDebug() << "OTPPairingManager: Server HTTP URL:" << http.m_BaseUrlHttp.toString();
         qDebug() << "OTPPairingManager: Server HTTPS URL:" << http.m_BaseUrlHttps.toString();
         
@@ -181,7 +172,7 @@ void OTPPairingManager::sendOTPPairingRequest(NvComputer *computer, const QStrin
             .arg(QString(IdentityManager::get()->getCertificate().toHex()))
             .arg(otpHash);
         
-        qDebug() << "OTPPairingManager: Pairing parameters:" << pairingParams;
+        qDebug() << "OTPPairingManager: Pairing parameters:" << NvHTTP::hideSecrets(pairingParams);
         
         QString pairingRequest;
         

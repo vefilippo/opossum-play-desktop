@@ -20,6 +20,7 @@ class ArtemisSettings : public QObject
     Q_PROPERTY(bool clipboardSyncEnabled READ clipboardSyncEnabled WRITE setClipboardSyncEnabled NOTIFY clipboardSyncEnabledChanged)
     Q_PROPERTY(bool clipboardSyncBidirectional READ clipboardSyncBidirectional WRITE setClipboardSyncBidirectional NOTIFY clipboardSyncBidirectionalChanged)
     Q_PROPERTY(int clipboardSyncMaxSize READ clipboardSyncMaxSize WRITE setClipboardSyncMaxSize NOTIFY clipboardSyncMaxSizeChanged)
+    Q_PROPERTY(bool clipboardShowNotifications READ clipboardShowNotifications WRITE setClipboardShowNotifications NOTIFY clipboardShowNotificationsChanged)
 
     // Server commands settings
     Q_PROPERTY(bool serverCommandsEnabled READ serverCommandsEnabled WRITE setServerCommandsEnabled NOTIFY serverCommandsEnabledChanged)
@@ -63,6 +64,9 @@ public:
 
     int clipboardSyncMaxSize() const { return m_clipboardSyncMaxSize; }
     void setClipboardSyncMaxSize(int maxSize);
+
+    bool clipboardShowNotifications() const { return m_clipboardShowNotifications; }
+    void setClipboardShowNotifications(bool show);
 
     // Server commands getters/setters
     bool serverCommandsEnabled() const { return m_serverCommandsEnabled; }
@@ -114,6 +118,7 @@ signals:
     void clipboardSyncEnabledChanged();
     void clipboardSyncBidirectionalChanged();
     void clipboardSyncMaxSizeChanged();
+    void clipboardShowNotificationsChanged();
 
     // Server commands signals
     void serverCommandsEnabledChanged();
@@ -153,6 +158,7 @@ private:
     bool m_clipboardSyncEnabled;
     bool m_clipboardSyncBidirectional;
     int m_clipboardSyncMaxSize;
+    bool m_clipboardShowNotifications;
 
     // Server commands settings
     bool m_serverCommandsEnabled;

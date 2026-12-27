@@ -192,6 +192,7 @@ SOURCES += \
     cli/startstream.cpp \
     settings/compatfetcher.cpp \
     settings/mappingfetcher.cpp \
+    settings/streamchoices.cpp \
     settings/streamingpreferences.cpp \
     streaming/input/abstouch.cpp \
     streaming/input/gamepad.cpp \
@@ -204,6 +205,7 @@ SOURCES += \
     streaming/audio/renderers/sdlaud.cpp \
     streaming/audio/capture/microphonecapture.cpp \
     gui/computermodel.cpp \
+    gui/selectedpc.cpp \
     gui/appmodel.cpp \
     streaming/streamutils.cpp \
     backend/autoupdatechecker.cpp \
@@ -222,6 +224,7 @@ SOURCES += \
     backend/speedtestclient.cpp \
     backend/speedtest.cpp \
     settings/artemissettings.cpp \
+    gui/kit/appfonts.cpp \
     wm.cpp
 
 HEADERS += \
@@ -244,6 +247,7 @@ HEADERS += \
     cli/listapps.h \
     cli/quitstream.h \
     cli/startstream.h \
+    settings/streamchoices.h \
     settings/streamingpreferences.h \
     streaming/input/input.h \
     streaming/session.h \
@@ -251,6 +255,7 @@ HEADERS += \
     streaming/audio/renderers/sdl.h \
     streaming/audio/capture/microphonecapture.h \
     gui/computermodel.h \
+    gui/selectedpc.h \
     gui/appmodel.h \
     streaming/video/decoder.h \
     streaming/streamutils.h \
@@ -269,7 +274,8 @@ HEADERS += \
     backend/speedteststats.h \
     backend/speedtestclient.h \
     backend/speedtest.h \
-    settings/artemissettings.h
+    settings/artemissettings.h \
+    gui/kit/appfonts.h
 
 # Platform-specific renderers and decoders
 ffmpeg {
@@ -433,10 +439,12 @@ macx {
     SOURCES += \
         streaming/video/ffmpeg-renderers/vt_base.mm \
         streaming/video/ffmpeg-renderers/vt_avsamplelayer.mm \
-        streaming/video/ffmpeg-renderers/vt_metal.mm
+        streaming/video/ffmpeg-renderers/vt_metal.mm \
+        gui/kit/macgraphics.mm
 
     HEADERS += \
-        streaming/video/ffmpeg-renderers/vt.h
+        streaming/video/ffmpeg-renderers/vt.h \
+        gui/kit/macgraphics.h
 }
 soundio {
     message(libsoundio audio renderer selected)
@@ -481,7 +489,10 @@ wayland {
 
 RESOURCES += \
     resources.qrc \
-    qml.qrc
+    qml.qrc \
+    gui/kit/kit.qrc \
+    gui/settings/settings.qrc \
+    gui/home/home.qrc
 
 TRANSLATIONS += \
     languages/qml_zh_CN.ts \
@@ -599,7 +610,7 @@ macx {
 
     QMAKE_INFO_PLIST = $$OUT_PWD/Info.plist
 
-    APP_BUNDLE_RESOURCES.files = pheme.icns
+    APP_BUNDLE_RESOURCES.files = pheme.icns res/fonts/OFL-BricolageGrotesque.txt res/fonts/OFL-Figtree.txt
     APP_BUNDLE_RESOURCES.path = Contents/Resources
 
     APP_BUNDLE_PLIST.files = $$OUT_PWD/Info.plist

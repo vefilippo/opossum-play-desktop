@@ -115,6 +115,12 @@ public:
         NVLL_VERBOSE
     };
 
+    // For everything that is logged or shown: text without the secrets of pairing and of a stream, which
+    // are in the address of a request
+    static
+    QString
+    hideSecrets(QString text);
+
     explicit NvHTTP(NvAddress address, uint16_t httpsPort, QSslCertificate serverCert);
 
     explicit NvHTTP(NvComputer* computer);

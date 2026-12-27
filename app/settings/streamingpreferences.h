@@ -2,6 +2,9 @@
 
 #include <QObject>
 #include <QRect>
+#include <QSettings>
+#include <QSize>
+#include <QVariantList>
 #include <QQmlEngine>
 #include <QTimer>
 
@@ -20,6 +23,9 @@ public:
     getDefaultBitrate(int width, int height, int fps, bool yuv444);
 
     Q_INVOKABLE void save();
+
+    // Only lastPc, when it isn't the stored one. What another running Pheme changed stays.
+    Q_INVOKABLE void saveLastPc();
 
     void reload();
 
@@ -122,6 +128,51 @@ public:
     };
     Q_ENUM(CaptureSysKeysMode);
 
+    // Changes to the stream settings that have rules between them. A change of resolution,
+    // frame rate or YUV 4:4:4 also sets the recommended bitrate while the bitrate is automatic.
+    Q_INVOKABLE void setResolution(int width, int height);
+    Q_INVOKABLE void setFrameRate(int fps);
+    Q_INVOKABLE void setCustomFrameRate(double hz);
+    Q_INVOKABLE void setBitrateByHand(int kbps);
+    Q_INVOKABLE int recommendedBitrate() const;
+    Q_INVOKABLE void useRecommendedBitrate();
+    Q_INVOKABLE void setYuv444(bool on);
+    Q_INVOKABLE void setUnlockBitrate(bool on);
+
+    // What these setters take: the width and height, a custom frame rate, and the most for the bitrate
+    // without and with "unlockBitrate"
+    Q_PROPERTY(int minimumDimension READ minimumDimension CONSTANT)
+    Q_PROPERTY(int maximumDimension READ maximumDimension CONSTANT)
+    Q_PROPERTY(int minimumCustomHz READ minimumCustomHz CONSTANT)
+    Q_PROPERTY(int maximumCustomHz READ maximumCustomHz CONSTANT)
+    Q_PROPERTY(int bitrateLimitKbps READ bitrateLimitKbps CONSTANT)
+    Q_PROPERTY(int unlockedBitrateLimitKbps READ unlockedBitrateLimitKbps CONSTANT)
+    static constexpr int minimumDimension() { return 256; }
+    static constexpr int maximumDimension() { return 8192; }
+    static constexpr int minimumCustomHz() { return 10; }
+    static constexpr int maximumCustomHz() { return 500; }
+    static constexpr int bitrateLimitKbps() { return 150000; }
+    static constexpr int unlockedBitrateLimitKbps() { return 500000; }
+
+    // The entries of StreamChoices for the saved values, and the "value" of the chosen one.
+    // Each screen is {"native": size or rect, "safeArea": size or rect, "refreshRate": int}.
+    Q_INVOKABLE QVariantList resolutionChoices(const QVariantList& screens, const QSize& decoderMax) const;
+    Q_INVOKABLE QVariantList frameRateChoices(const QVariantList& screens) const;
+    Q_INVOKABLE QString currentResolutionChoice(const QVariantList& choices) const;
+    Q_INVOKABLE QString currentFrameRateChoice(const QVariantList& choices) const;
+
+    // The frame rate to stream with. Only Apollo understands how a fractional one is asked for, so a
+    // whole number never counts as one, although older versions stored every custom rate that way.
+    bool isFrameRateFractional() const;
+    int wholeFrameRate() const;
+
+    // The codec a build starts from
+    static VideoCodecConfig defaultCodec(bool legacyMacBuild, bool newInstall);
+
+    // Call at startup, before anything else writes settings: stores the codec a new
+    // install starts from. A store that holds anything is left alone.
+    static void chooseFirstStartCodec(QSettings& settings, bool legacyMacBuild);
+
     Q_PROPERTY(int width MEMBER width NOTIFY displayModeChanged)
     Q_PROPERTY(int height MEMBER height NOTIFY displayModeChanged)
     Q_PROPERTY(int fps MEMBER fps NOTIFY displayModeChanged)
@@ -159,6 +210,8 @@ public:
     Q_PROPERTY(bool keepAwake MEMBER keepAwake NOTIFY keepAwakeChanged)
     Q_PROPERTY(CaptureSysKeysMode captureSysKeysMode MEMBER captureSysKeysMode NOTIFY captureSysKeysModeChanged)
     Q_PROPERTY(Language language MEMBER language NOTIFY languageChanged)
+    // The uuid of the PC the user chose last on the home screen
+    Q_PROPERTY(QString lastPc MEMBER lastPc NOTIFY lastPcChanged)
     Q_PROPERTY(RendererBackend rendererBackend MEMBER rendererBackend NOTIFY rendererBackendChanged)
     
     // Artemis client-side streaming enhancements
@@ -171,19 +224,29 @@ public:
     Q_PROPERTY(QString microphoneDevice MEMBER microphoneDevice NOTIFY microphoneDeviceChanged)
     Q_PROPERTY(QStringList microphoneDevices READ microphoneDevices NOTIFY microphoneDevicesChanged)
 
+    // Whether the saved microphone, which "microphoneDevices" always lists, is absent from the ones
+    // found by the last look. Never for "", the system default.
+    Q_PROPERTY(bool microphoneDeviceMissing READ microphoneDeviceMissing NOTIFY microphoneDeviceMissingChanged)
+
     Q_INVOKABLE void refreshMicrophoneDevices();
     QStringList microphoneDevices() const;
+    bool microphoneDeviceMissing() const;
+    // What refreshMicrophoneDevices() found. Public for the tests, which can't unplug a microphone.
+    void setConnectedMicrophones(const QStringList& devices);
 
     // Live input level of the selected microphone, for the settings page preview.
     // The preview opens its own capture device; it only runs while the settings page is active.
     Q_PROPERTY(double microphoneMonitorLevel READ microphoneMonitorLevel NOTIFY microphoneMonitorLevelChanged)
     Q_PROPERTY(QString microphoneMonitorStatus READ microphoneMonitorStatus NOTIFY microphoneMonitorStatusChanged)
     Q_PROPERTY(bool microphoneMonitorSignalDetected READ microphoneMonitorSignalDetected NOTIFY microphoneMonitorSignalDetectedChanged)
+    // The status says why the preview isn't listening to the chosen microphone
+    Q_PROPERTY(bool microphoneMonitorProblem READ microphoneMonitorProblem NOTIFY microphoneMonitorProblemChanged)
     Q_INVOKABLE void setMicrophoneMonitorActive(bool active);
     Q_INVOKABLE void refreshMicrophoneMonitor();
     double microphoneMonitorLevel() const;
     QString microphoneMonitorStatus() const;
     bool microphoneMonitorSignalDetected() const;
+    bool microphoneMonitorProblem() const;
 
     Q_INVOKABLE bool retranslate();
 
@@ -227,6 +290,7 @@ public:
     Language language;
     CaptureSysKeysMode captureSysKeysMode;
     RendererBackend rendererBackend;
+    QString lastPc;
     
     // Artemis client-side streaming enhancements
     bool useVirtualDisplay;
@@ -274,6 +338,7 @@ signals:
     void keepAwakeChanged();
     void languageChanged();
     void rendererBackendChanged();
+    void lastPcChanged();
     
     // Artemis client-side streaming enhancement signals
     void useVirtualDisplayChanged();
@@ -284,6 +349,8 @@ signals:
     void enableMicrophoneChanged();
     void microphoneDeviceChanged();
     void microphoneDevicesChanged();
+    void microphoneDeviceMissingChanged();
+    void microphoneMonitorProblemChanged();
     void microphoneMonitorLevelChanged();
     void microphoneMonitorStatusChanged();
     void microphoneMonitorSignalDetectedChanged();
@@ -293,15 +360,25 @@ private:
 
     QString getSuffixFromLanguage(Language lang);
 
+    int maximumBitrate() const;
+    void followRecommendedBitrate();
+    void changeBitrate(int kbps);
+    void changeAutoAdjustBitrate(bool on);
+    void changeFractionalRefreshRate(bool on);
+
     static void microphoneMonitorCallback(void* userdata, Uint8* stream, int len);
+    void listMicrophones();
     bool startMicrophoneMonitor();
     void stopMicrophoneMonitor(const QString& status = QString());
     void processMicrophoneMonitorData(const Uint8* stream, int len);
     void updateMicrophoneMonitorState();
-    void setMicrophoneMonitorStatus(const QString& status);
+    void setMicrophoneMonitorStatus(const QString& status, bool problem);
 
     QQmlEngine* m_QmlEngine;
     QStringList m_MicrophoneDevices;
+    // As found, without the saved one added. Nothing is missing before the first look.
+    QStringList m_ConnectedMicrophones;
+    bool m_MicrophonesKnown;
 
     SDL_AudioDeviceID m_MicrophoneMonitorDeviceId;
     QTimer* m_MicrophoneMonitorTimer;
@@ -310,6 +387,7 @@ private:
     QString m_MicrophoneMonitorStatus;
     bool m_MicrophoneMonitorActive;
     bool m_MicrophoneMonitorSignalDetected;
+    bool m_MicrophoneMonitorProblem;
     bool m_MicrophoneMonitorOwnsSdlAudio;
 };
 

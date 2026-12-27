@@ -44,6 +44,8 @@ NavigableDialog {
 
             id: dialogLabel
             text: dialogText + ((helpText && (standardButtons & Dialog.Help)) ? (helpTextSeparator + helpText) : "")
+            // It can have the name of a PC or game, or what a PC said
+            textFormat: Text.PlainText
             wrapMode: Text.Wrap
             elide: Label.ElideRight
 

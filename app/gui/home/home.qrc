@@ -1,0 +1,14 @@
+<RCC>
+    <qresource prefix="/gui/home">
+        <file>GameGrid.qml</file>
+        <file>GameTile.qml</file>
+        <file>QuitGameDialog.qml</file>
+        <file>HomePage.qml</file>
+        <file alias="lockup-opossum-play-small-on-dark.svg">../../res/opossum/lockup-opossum-play-small-on-dark.svg</file>
+        <file alias="mascot-playing-dead-on-dark.svg">../../res/opossum/mascot-playing-dead-on-dark.svg</file>
+        <file alias="mascot-waiting-on-dark.svg">../../res/opossum/mascot-waiting-on-dark.svg</file>
+        <file>ConsoleCard.qml</file>
+        <file>ConsoleDialogs.qml</file>
+        <file>ConsoleList.qml</file>
+    </qresource>
+</RCC>

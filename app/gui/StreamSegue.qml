@@ -6,6 +6,9 @@ import SdlGamepadKeyNavigation 1.0
 import Session 1.0
 
 Item {
+    // No other page, such as Settings, can be opened over this one
+    readonly property bool mustStay: true
+
     property Session session
     property string appName
     property string stageText : isResume ? qsTr("Resuming %1...").arg(appName) :
@@ -116,17 +119,11 @@ Item {
     }
 
     StackView.onDeactivating: {
-        // Show the toolbar again when popped off the stack
-        toolBar.visible = true
-
         // Re-enable GUI gamepad usage now
         SdlGamepadKeyNavigation.enable()
     }
 
     StackView.onActivated: {
-        // Hide the toolbar before we start loading
-        toolBar.visible = false
-
         // Hook up our signals
         session.stageStarting.connect(stageStarting)
         session.stageFailed.connect(stageFailed)
@@ -195,6 +192,8 @@ Item {
             id: stageLabel
             height: stageSpinner.height
             text: stageText
+            // The name comes from the PC
+            textFormat: Text.PlainText
             font.pointSize: 20
             verticalAlignment: Text.AlignVCenter
 

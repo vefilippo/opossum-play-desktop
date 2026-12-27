@@ -29,7 +29,7 @@ private:
 
     bool updateAppList(QVector<NvApp> newAppList);
 
-    bool pendingQuit;
+    bool pendingQuit = false;
 
 public:
     NvComputer() = default;
@@ -88,18 +88,18 @@ public:
     };
 
     // Ephemeral traits
-    ComputerState state;
-    PairState pairState;
+    ComputerState state = CS_UNKNOWN;
+    PairState pairState = PS_UNKNOWN;
     NvAddress activeAddress;
-    uint16_t activeHttpsPort;
-    int currentGameId;
+    uint16_t activeHttpsPort = 0;
+    int currentGameId = 0;
     QString gfeVersion;
     QString appVersion;
     QVector<NvDisplayMode> displayModes;
-    int maxLumaPixelsHEVC;
-    int serverCodecModeSupport;
+    int maxLumaPixelsHEVC = 0;
+    int serverCodecModeSupport = 0;
     QString gpuModel;
-    bool isSupportedServerVersion;
+    bool isSupportedServerVersion = true;
 
     // Persisted traits
     NvAddress localAddress;
@@ -108,13 +108,13 @@ public:
     NvAddress manualAddress;
     QByteArray macAddress;
     QString name;
-    bool hasCustomName;
+    bool hasCustomName = false;
     QString uuid;
     QSslCertificate serverCert;
     QVector<NvApp> appList;
-    bool isNvidiaServerSoftware;
+    bool isNvidiaServerSoftware = false;
     QStringList serverCommands;
-    quint32 serverPermissions;
+    quint32 serverPermissions = 0;
     // Remember to update isEqualSerialized() when adding fields here!
     QString apolloVersion;
 
@@ -122,5 +122,5 @@ public:
     mutable CopySafeReadWriteLock lock;
 
 private:
-    uint16_t externalPort;
+    uint16_t externalPort = 0;
 };

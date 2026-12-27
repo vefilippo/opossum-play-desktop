@@ -8,17 +8,18 @@ Pheme started as a fork of **[Artemis Qt](https://github.com/wjbeckett/artemis) 
 
 ## What Pheme adds
 
+- **A new home screen and new Settings** (0.9.0). Your PCs and their games are on one page, and mouse, keyboard and controller all work on it. The new screens carry the *Opossum Play* logo and name; the app is still Pheme. They are complete in English and Italian; in other languages some new texts are still in English. The [help page](docs/help.md) explains them.
 - **Microphone streaming.** Your mic is captured with SDL, encoded as Opus (48 kHz mono, 20 ms frames, with in-band FEC) and sent to the host over its own stream.
 - **Encrypted mic packets.** Mic audio is encrypted with AES-GCM. This is a local protocol extension (`SS_ENC_MICROPHONE_GCM`, `0x10`), implemented in [vefilippo/moonlight-common-c](https://github.com/vefilippo/moonlight-common-c).
-- **Device picker and level meter.** In *Settings → Audio* you can choose the input device and see a live level meter, so you can check the mic works before you connect.
+- **Device picker and level meter.** In *Settings → Sound and microphone* you can choose the input device and see a live level meter, so you can check the mic works before you connect.
 - **Mute during a stream.** Press `Ctrl + Alt + Shift + K` or use the Quick Menu. While muted, Pheme sends silence instead of stopping, so the host's audio playback stays continuous and unmuting is instant.
-- **Builds for older Macs.** A separate build runs on Intel Macs with macOS 10.13 High Sierra or later, such as a MacBook Air 2010.
-- **Speed test.** *Speed Test* in a host's menu measures how much of a stream gets from the host to you (loss, jitter, round trip) at 5 to 80 Mbps and recommends a bitrate. Needs [vefilippo/Apollo](https://github.com/vefilippo/Apollo/releases) v0.4.6-mic.7 or later.
+- **Builds for older Macs.** A separate build runs on Intel Macs with macOS 10.13 High Sierra or later, such as a 2011 MacBook Air.
+- **Speed test.** **Test connection** in a PC's menu, or in *Settings → Picture*, measures how much of a stream gets from the host to you (loss, jitter, round trip) at 5 to 80 Mbps and recommends a bitrate. Needs [vefilippo/Apollo](https://github.com/vefilippo/Apollo/releases) v0.4.6-mic.7 or later.
 - **Credential file.** Pair one device, export a passphrase-protected file, and import it on your other devices: they connect to your hosts without a PIN. See [Setting up more devices](#setting-up-more-devices).
 
 The host must accept the microphone stream. Use [vefilippo/Apollo](https://github.com/vefilippo/Apollo), an Apollo build with mic passthrough. A standard Apollo or Sunshine host still works for video and audio, and simply ignores the mic.
 
-From Artemis Qt and Moonlight Qt, Pheme keeps: hardware decoding (H.264, HEVC, AV1), HDR, up to 7.1 surround, clipboard sync, server commands, OTP pairing, the in-stream Quick Menu, fractional refresh rates, resolution scaling, virtual display control and gamepad support.
+From Artemis Qt and Moonlight Qt, Pheme keeps: hardware decoding (H.264, HEVC, AV1), HDR, up to 7.1 surround, clipboard sync, server commands, pairing with a one-time password, the in-stream Quick Menu, fractional refresh rates, resolution scaling, virtual display control and gamepad support.
 
 ## Download
 
@@ -42,15 +43,15 @@ xattr -cr /Applications/Pheme.app
 
 macOS 10.14 and later ask for microphone permission the first time a stream starts with the mic enabled.
 
-**macOS 10.13 build:** built with Qt 5.15 and dependencies compiled for 10.13, for Intel Macs whose last supported macOS is High Sierra. On these Macs, choose **H.264** in *Settings → Video codec*: they have no hardware decoder for HEVC. Automated checks confirm every binary targets 10.13, but it hasn't been tested on a real High Sierra Mac yet.
+**macOS 10.13 build:** built with Qt 5.15 and dependencies compiled for 10.13, for Intel Macs whose last supported macOS is High Sierra. On these Macs, choose **H.264** in *Settings → Advanced → Video codec*: they have no hardware decoder for HEVC. Automated checks confirm every binary targets 10.13, and the build has been tried on a 2011 MacBook Air.
 
 ## Setting up more devices
 
-Pair one device with your host as usual. Then, in *Settings → Pheme Features → Credential File*:
+Pair one device with your host as usual. Then, in *Settings → Consoles and sharing → Set up another device*:
 
-1. Choose **Export credential file…**, pick where to save it and set a passphrase of at least 8 characters.
-2. On the other device, choose **Import credential file…**, select the file and enter the passphrase.
-3. Restart Pheme. Your hosts appear as paired.
+1. Choose **Export…**, pick where to save the file and set a passphrase of at least 8 characters.
+2. On the other device, choose **Import…** in the same place, select the file and enter the passphrase.
+3. Choose **Quit now** and start Pheme again. Your hosts appear as paired.
 
 The file holds this device's identity and every paired host, with all its addresses. Keep it private: together with its passphrase it gives full access to your PCs, and all devices that import it share one identity, so the host sees them as one client. Nothing changes on the host.
 

@@ -19,6 +19,12 @@ NavigableDialog {
     property bool done: false
 
     title: qsTr("Speed test: %1").arg(pcName)
+    // The PC says its name itself. The header is the style's own label.
+    Component.onCompleted: {
+        if (header && header.textFormat !== undefined) {
+            header.textFormat = Text.PlainText
+        }
+    }
     closePolicy: Popup.CloseOnEscape
     modal: true
 
@@ -82,6 +88,7 @@ NavigableDialog {
         Label {
             Layout.maximumWidth: 520
             wrapMode: Text.Wrap
+            textFormat: Text.PlainText
             text: qsTr("Measures how much of a stream gets from %1 to this device, at 5 to 80 Mbps. It takes up to 25 seconds. Don't run it while streaming.").arg(dialog.pcName)
         }
 
@@ -109,6 +116,7 @@ NavigableDialog {
                 Layout.preferredHeight: 32
             }
             Label {
+                textFormat: Text.PlainText
                 text: dialog.status
             }
         }
@@ -117,6 +125,7 @@ NavigableDialog {
             visible: !speedTest.running && dialog.status !== ""
             Layout.maximumWidth: 520
             wrapMode: Text.Wrap
+            textFormat: Text.PlainText
             text: dialog.status
             color: "#e57373"
         }

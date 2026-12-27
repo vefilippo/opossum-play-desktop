@@ -507,7 +507,7 @@ int Session::getActualFpsForDecoderTest() const
     int fps = m_StreamConfig.fps;
     
     // If fractional refresh rate is enabled, the fps might be multiplied by 1000 for Apollo
-    if (m_Preferences->enableFractionalRefreshRate && fps > 1000) {
+    if (m_Preferences->isFrameRateFractional() && fps > 1000) {
         // Convert back from Apollo's internal representation (fps * 1000) to actual fps
         fps = fps / 1000;
     }
@@ -724,11 +724,11 @@ bool Session::initialize()
     LiInitializeVideoCallbacks(&m_VideoCallbacks);
     m_VideoCallbacks.setup = drSetup;
 
-    m_StreamConfig.fps = m_Preferences->fps;
+    m_StreamConfig.fps = m_Preferences->wholeFrameRate();
     m_StreamConfig.bitrate = m_Preferences->bitrateKbps;
 
     // Artemis Apollo integration: Apply fractional refresh rate if enabled
-    if (m_Preferences->enableFractionalRefreshRate) {
+    if (m_Preferences->isFrameRateFractional()) {
         // Convert fractional refresh rate to integer (multiply by 1000 for precision)
         // This matches Apollo's internal representation: fps * 1000
         int fractionalFps = (int)(m_Preferences->customRefreshRate * 1000);

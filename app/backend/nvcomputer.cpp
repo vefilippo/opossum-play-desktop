@@ -580,7 +580,6 @@ bool NvComputer::update(const NvComputer& that)
     ASSIGN_IF_CHANGED_AND_NONNULL(manualAddress);
     ASSIGN_IF_CHANGED(activeHttpsPort);
     ASSIGN_IF_CHANGED(externalPort);
-    ASSIGN_IF_CHANGED(pairState);
     ASSIGN_IF_CHANGED(serverCodecModeSupport);
     ASSIGN_IF_CHANGED(currentGameId);
     ASSIGN_IF_CHANGED(activeAddress);
@@ -592,7 +591,11 @@ bool NvComputer::update(const NvComputer& that)
     ASSIGN_IF_CHANGED(maxLumaPixelsHEVC);
     ASSIGN_IF_CHANGED(gpuModel);
     ASSIGN_IF_CHANGED(apolloVersion);
-    ASSIGN_IF_CHANGED_AND_NONNULL(serverCert);
+    // What was asked with another certificate than ours is older than our pairing
+    if (this->serverCert.isNull() || this->serverCert == that.serverCert) {
+        ASSIGN_IF_CHANGED(pairState);
+        ASSIGN_IF_CHANGED_AND_NONNULL(serverCert);
+    }
     ASSIGN_IF_CHANGED_AND_NONEMPTY(displayModes);
     ASSIGN_IF_CHANGED(serverCommands);
     ASSIGN_IF_CHANGED(serverPermissions);

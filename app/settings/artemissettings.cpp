@@ -55,6 +55,7 @@ void ArtemisSettings::save()
     m_settings->setValue("enabled", m_clipboardSyncEnabled);
     m_settings->setValue("bidirectional", m_clipboardSyncBidirectional);
     m_settings->setValue("maxSize", m_clipboardSyncMaxSize);
+    m_settings->setValue("showNotifications", m_clipboardShowNotifications);
     m_settings->endGroup();
 
     // Server commands settings
@@ -110,6 +111,7 @@ void ArtemisSettings::load()
     m_clipboardSyncEnabled = m_settings->value("enabled", false).toBool();
     m_clipboardSyncBidirectional = m_settings->value("bidirectional", true).toBool();
     m_clipboardSyncMaxSize = m_settings->value("maxSize", 1048576).toInt(); // 1MB default
+    m_clipboardShowNotifications = m_settings->value("showNotifications", true).toBool();
     m_settings->endGroup();
 
     // Server commands settings
@@ -161,6 +163,7 @@ void ArtemisSettings::resetToDefaults()
     emit clipboardSyncEnabledChanged();
     emit clipboardSyncBidirectionalChanged();
     emit clipboardSyncMaxSizeChanged();
+    emit clipboardShowNotificationsChanged();
     emit serverCommandsEnabledChanged();
     emit showAdvancedCommandsChanged();
     emit otpPairingEnabledChanged();
@@ -182,6 +185,7 @@ void ArtemisSettings::loadDefaults()
     m_clipboardSyncEnabled = false;
     m_clipboardSyncBidirectional = true;
     m_clipboardSyncMaxSize = 1048576; // 1MB
+    m_clipboardShowNotifications = true;
 
     // Server commands defaults
     m_serverCommandsEnabled = false;
@@ -231,6 +235,14 @@ void ArtemisSettings::setClipboardSyncMaxSize(int maxSize)
     if (m_clipboardSyncMaxSize != maxSize) {
         m_clipboardSyncMaxSize = maxSize;
         emit clipboardSyncMaxSizeChanged();
+    }
+}
+
+void ArtemisSettings::setClipboardShowNotifications(bool show)
+{
+    if (m_clipboardShowNotifications != show) {
+        m_clipboardShowNotifications = show;
+        emit clipboardShowNotificationsChanged();
     }
 }
 

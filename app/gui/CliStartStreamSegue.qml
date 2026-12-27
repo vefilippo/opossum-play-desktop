@@ -4,6 +4,9 @@ import QtQuick.Controls 2.2
 import ComputerManager 1.0
 
 Item {
+    // No other page, such as Settings, can be opened over this one
+    readonly property bool mustStay: true
+
     function onSearchingComputer() {
         stageLabel.text = qsTr("Establishing connection to PC...")
     }
@@ -35,8 +38,6 @@ Item {
 
     StackView.onActivated: {
         if (!launcher.isExecuted()) {
-            toolBar.visible = false
-
             launcher.searchingComputer.connect(onSearchingComputer)
             launcher.searchingApp.connect(onSearchingApp)
             launcher.sessionCreated.connect(onSessionCreated)

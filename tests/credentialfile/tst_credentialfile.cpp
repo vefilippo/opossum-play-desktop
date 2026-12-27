@@ -87,6 +87,20 @@ private slots:
         QVERIFY(!CredentialFile::identityIsValid(QByteArray(), QByteArray()));
     }
 
+    // What people read: the app's name, and "PC"
+    void errorsArePlain()
+    {
+        using Error = CredentialFile::Error;
+        QCOMPARE(CredentialFile::errorText(Error::None), QString());
+        QCOMPARE(CredentialFile::errorText(Error::NotACredentialFile),
+                 QString("This isn't an Opossum Play credential file."));
+        QCOMPARE(CredentialFile::errorText(Error::UnsupportedVersion),
+                 QString("This credential file was made by a newer version of Opossum Play. Update the app, then try again."));
+        QCOMPARE(CredentialFile::errorText(Error::WrongPassphraseOrDamaged),
+                 QString("The passphrase is wrong, or the file is damaged."));
+        QCOMPARE(CredentialFile::errorText(Error::BadPayload), QString("The credential file is incomplete."));
+    }
+
     void hostIniRoundTrip()
     {
         // Same value types NvComputer stores: strings, ints, a byte-array MAC and a PEM cert

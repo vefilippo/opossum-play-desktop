@@ -9,13 +9,18 @@ ComputerModel::ComputerModel(QObject* object)
 
 void ComputerModel::initialize(ComputerManager* computerManager)
 {
+    // A view or a SelectedPc can be there already
+    beginResetModel();
     m_ComputerManager = computerManager;
     connect(m_ComputerManager, &ComputerManager::computerStateChanged,
             this, &ComputerModel::handleComputerStateChanged);
+    connect(m_ComputerManager, &ComputerManager::computerRemoved,
+            this, &ComputerModel::handleComputerRemoved);
     connect(m_ComputerManager, &ComputerManager::pairingCompleted,
             this, &ComputerModel::handlePairingCompleted);
 
     m_Computers = m_ComputerManager->getComputers();
+    endResetModel();
 }
 
 QVariant ComputerModel::data(const QModelIndex& index, int role) const
@@ -36,16 +41,30 @@ QVariant ComputerModel::data(const QModelIndex& index, int role) const
         return computer->state == NvComputer::CS_ONLINE;
     case PairedRole:
         return computer->pairState == NvComputer::PS_PAIRED;
-    case BusyRole:
-        return computer->currentGameId != 0;
     case WakeableRole:
         return !computer->macAddress.isEmpty();
-    case StatusUnknownRole:
-        return computer->state == NvComputer::CS_UNKNOWN;
-    case ServerSupportedRole:
-        return computer->isSupportedServerVersion;
     case ApolloVersionRole:
         return computer->apolloVersion;
+    case UuidRole:
+        return computer->uuid;
+    case CardStateRole:
+    case RunningGameRole: {
+        const CardState card = cardState(computer->state, computer->isSupportedServerVersion,
+                                         computer->pairState, computer->currentGameId);
+        if (role == CardStateRole) {
+            return static_cast<int>(card);
+        }
+        if (card == Running) {
+            for (const NvApp& app : computer->appList) {
+                if (app.id == computer->currentGameId) {
+                    return app.name;
+                }
+            }
+        }
+        return QString();
+    }
+    case WakingRole:
+        return computer->state != NvComputer::CS_ONLINE && m_Waking.contains(computer->uuid);
     case DetailsRole: {
         QString state, pairState;
 
@@ -104,7 +123,7 @@ QVariant ComputerModel::data(const QModelIndex& index, int role) const
             
             QString detailedPermissions = ServerPermissions::getDetailedPermissions(computer->serverPermissions);
             if (!detailedPermissions.isEmpty()) {
-                details += detailedPermissions;
+                details += detailedPermissions + '\n';
             }
         }
         
@@ -139,72 +158,127 @@ QHash<int, QByteArray> ComputerModel::roleNames() const
     names[NameRole] = "name";
     names[OnlineRole] = "online";
     names[PairedRole] = "paired";
-    names[BusyRole] = "busy";
     names[WakeableRole] = "wakeable";
-    names[StatusUnknownRole] = "statusUnknown";
-    names[ServerSupportedRole] = "serverSupported";
     names[DetailsRole] = "details";
     names[ApolloVersionRole] = "apolloVersion";
+    names[UuidRole] = "uuid";
+    names[CardStateRole] = "cardState";
+    names[RunningGameRole] = "runningGame";
+    names[WakingRole] = "waking";
 
     return names;
 }
 
-Session* ComputerModel::createSessionForCurrentGame(int computerIndex)
+ComputerModel::CardState ComputerModel::cardState(NvComputer::ComputerState state, bool supported,
+                                                  NvComputer::PairState pairState, int gameId)
 {
-    Q_ASSERT(computerIndex < m_Computers.count());
+    if (state == NvComputer::CS_UNKNOWN) {
+        return Checking;
+    }
+    if (state == NvComputer::CS_OFFLINE) {
+        return Off;
+    }
+    if (!supported) {
+        return Unsupported;
+    }
+    if (pairState != NvComputer::PS_PAIRED) {
+        return NotPaired;
+    }
+    return gameId != 0 ? Running : Online;
+}
 
-    NvComputer* computer = m_Computers[computerIndex];
-
-    // We must currently be streaming a game to use this function
-    Q_ASSERT(computer->currentGameId != 0);
-
-    for (NvApp& app : computer->appList) {
-        if (app.id == computer->currentGameId) {
-            return new Session(computer, app);
+int ComputerModel::indexOf(QString uuid) const
+{
+    for (int i = 0; i < m_Computers.count(); i++) {
+        // Never changes, so it needs no lock
+        if (m_Computers[i]->uuid == uuid) {
+            return i;
         }
     }
 
-    // We have a current running app but it's not in our app list
-    Q_ASSERT(false);
-    return nullptr;
+    return -1;
 }
 
 void ComputerModel::deleteComputer(int computerIndex)
 {
     Q_ASSERT(computerIndex < m_Computers.count());
 
-    beginRemoveRows(QModelIndex(), computerIndex, computerIndex);
-
-    // m_Computer[computerIndex] will be deleted by this call
+    // Calls handleComputerRemoved()
     m_ComputerManager->deleteHost(m_Computers[computerIndex]);
+}
 
-    // Remove the now invalid item
-    m_Computers.removeAt(computerIndex);
+void ComputerModel::handleComputerRemoved(NvComputer* computer)
+{
+    int index = m_Computers.indexOf(computer);
+    if (index < 0) {
+        return;
+    }
 
+    delete m_Waking.take(computer->uuid);
+
+    beginRemoveRows(QModelIndex(), index, index);
+    m_Computers.removeAt(index);
     endRemoveRows();
 }
 
 class DeferredWakeHostTask : public QRunnable
 {
 public:
-    DeferredWakeHostTask(NvComputer* computer)
+    // Keeps a copy: the PC can be deleted before this runs
+    DeferredWakeHostTask(const NvComputer& computer)
         : m_Computer(computer) {}
 
     void run()
     {
-        m_Computer->wake();
+        m_Computer.wake();
     }
 
 private:
-    NvComputer* m_Computer;
+    const NvComputer m_Computer;
 };
 
 void ComputerModel::wakeComputer(int computerIndex)
 {
     Q_ASSERT(computerIndex < m_Computers.count());
 
-    DeferredWakeHostTask* wakeTask = new DeferredWakeHostTask(m_Computers[computerIndex]);
+    NvComputer* computer = m_Computers[computerIndex];
+    DeferredWakeHostTask* wakeTask;
+    {
+        QReadLocker lock(&computer->lock);
+
+        if (computer->state == NvComputer::CS_ONLINE || computer->macAddress.isEmpty()) {
+            return;
+        }
+
+        wakeTask = new DeferredWakeHostTask(*computer);
+    }
     QThreadPool::globalInstance()->start(wakeTask);
+
+    const QString uuid = computer->uuid;
+    QTimer*& timer = m_Waking[uuid];
+    if (timer == nullptr) {
+        timer = new QTimer(this);
+        timer->setSingleShot(true);
+        connect(timer, &QTimer::timeout, this, [this, uuid] { stopWaking(uuid); });
+    }
+    timer->start(m_WakingTime);
+    emit dataChanged(createIndex(computerIndex, 0), createIndex(computerIndex, 0), { WakingRole });
+}
+
+void ComputerModel::stopWaking(const QString& uuid)
+{
+    QTimer* timer = m_Waking.take(uuid);
+    if (timer == nullptr) {
+        return;
+    }
+
+    // This can be the timer's own signal
+    timer->deleteLater();
+
+    int index = indexOf(uuid);
+    if (index >= 0) {
+        emit dataChanged(createIndex(index, 0), createIndex(index, 0), { WakingRole });
+    }
 }
 
 void ComputerModel::renameComputer(int computerIndex, QString name)
@@ -253,36 +327,28 @@ void ComputerModel::testConnectionForComputer(int)
     QThreadPool::globalInstance()->start(testConnectionTask);
 }
 
-void ComputerModel::pairComputer(int computerIndex, QString pin)
+int ComputerModel::pairComputer(int computerIndex, QString pin)
 {
     Q_ASSERT(computerIndex < m_Computers.count());
 
-    m_ComputerManager->pairHost(m_Computers[computerIndex], pin);
+    return m_ComputerManager->pairHost(m_Computers[computerIndex], pin);
 }
 
-void ComputerModel::pairComputerWithOTP(int computerIndex, QString pin, QString passphrase)
+int ComputerModel::pairComputerWithOTP(int computerIndex, QString pin, QString passphrase)
 {
     Q_ASSERT(computerIndex < m_Computers.count());
 
-    m_ComputerManager->pairHostWithOTP(m_Computers[computerIndex], pin, passphrase);
+    return m_ComputerManager->pairHostWithOTP(m_Computers[computerIndex], pin, passphrase);
 }
 
-bool ComputerModel::isOTPSupported(int computerIndex)
+void ComputerModel::handlePairingCompleted(NvComputer* computer, QString error, int attempt)
 {
-    Q_ASSERT(computerIndex < m_Computers.count());
+    // The answer comes from another thread. A PC that was deleted meanwhile must not be touched.
+    if (!m_Computers.contains(computer)) {
+        return;
+    }
 
-    NvComputer* computer = m_Computers[computerIndex];
-    QReadLocker lock(&computer->lock);
-    
-    // OTP pairing is only available with Apollo/Sunshine servers (not Nvidia GeForce Experience)
-    return !computer->isNvidiaServerSoftware;
-}
-
-void ComputerModel::handlePairingCompleted(NvComputer*, QString error)
-{
-    qDebug() << "ComputerModel::handlePairingCompleted called with error:" << error;
-    emit pairingCompleted(error.isEmpty() ? QVariant() : error);
-    qDebug() << "ComputerModel: Emitted pairingCompleted signal";
+    emit pairingCompleted(computer->uuid, error.isEmpty() ? QVariant() : error, attempt);
 }
 
 void ComputerModel::handleComputerStateChanged(NvComputer* computer)
@@ -298,7 +364,19 @@ void ComputerModel::handleComputerStateChanged(NvComputer* computer)
     else {
         // Let the view know that this specific computer changed
         int index = m_Computers.indexOf(computer);
-        emit dataChanged(createIndex(index, 0), createIndex(index, 0));
+        if (index >= 0) {
+            emit dataChanged(createIndex(index, 0), createIndex(index, 0));
+        }
+    }
+
+    if (m_Computers.contains(computer)) {
+        QReadLocker lock(&computer->lock);
+        const bool online = computer->state == NvComputer::CS_ONLINE;
+        lock.unlock();
+
+        if (online) {
+            stopWaking(computer->uuid);
+        }
     }
 }
 

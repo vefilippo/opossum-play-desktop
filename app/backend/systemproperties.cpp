@@ -233,7 +233,12 @@ void SystemProperties::refreshDisplaysInternal()
         return;
     }
 
+    // An entry of each list belongs to the same screen
     monitorNativeResolutions.clear();
+    monitorSafeAreaResolutions.clear();
+    monitorRefreshRates.clear();
+    // Screens over 8K have only a rate. Theirs come last, where they have no counterpart.
+    QList<int> ratesWithoutResolution;
 
     SDL_DisplayMode bestMode;
     for (int displayIndex = 0; displayIndex < SDL_GetNumVideoDisplays(); displayIndex++) {
@@ -241,9 +246,14 @@ void SystemProperties::refreshDisplaysInternal()
         SDL_Rect safeArea;
 
         if (StreamUtils::getNativeDesktopMode(displayIndex, &desktopMode, &safeArea)) {
-            if (desktopMode.w <= 8192 && desktopMode.h <= 8192) {
-                monitorNativeResolutions.insert(displayIndex, QRect(0, 0, desktopMode.w, desktopMode.h));
-                monitorSafeAreaResolutions.insert(displayIndex, QRect(0, 0, safeArea.w, safeArea.h));
+            if (desktopMode.w <= 0 || desktopMode.h <= 0) {
+                // An empty entry would end the lists for whoever reads them
+                continue;
+            }
+            const bool hasResolution = desktopMode.w <= 8192 && desktopMode.h <= 8192;
+            if (hasResolution) {
+                monitorNativeResolutions.append(QRect(0, 0, desktopMode.w, desktopMode.h));
+                monitorSafeAreaResolutions.append(QRect(0, 0, safeArea.w, safeArea.h));
             }
             else {
                 SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
@@ -266,16 +276,21 @@ void SystemProperties::refreshDisplaysInternal()
 
             // Try to normalize values around our our standard refresh rates.
             // Some displays/OSes report values that are slightly off.
-            if (bestMode.refresh_rate >= 58 && bestMode.refresh_rate <= 62) {
-                monitorRefreshRates.append(60);
+            int refreshRate = bestMode.refresh_rate;
+            if (refreshRate >= 58 && refreshRate <= 62) {
+                refreshRate = 60;
             }
-            else if (bestMode.refresh_rate >= 28 && bestMode.refresh_rate <= 32) {
-                monitorRefreshRates.append(30);
+            else if (refreshRate >= 28 && refreshRate <= 32) {
+                refreshRate = 30;
             }
-            else {
-                monitorRefreshRates.append(bestMode.refresh_rate);
-            }
+
+            (hasResolution ? monitorRefreshRates : ratesWithoutResolution).append(refreshRate);
         }
     }
+
+    monitorRefreshRates.append(ratesWithoutResolution);
+
+    // Off again, or SDL keeps the list of screens it made when it started
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
 }
 

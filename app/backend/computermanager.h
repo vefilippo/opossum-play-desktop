@@ -11,6 +11,7 @@
 #include <qmdnsengine/resolver.h>
 
 #include <QThread>
+#include <QThreadPool>
 #include <QReadWriteLock>
 #include <QSettings>
 #include <QRunnable>
@@ -215,8 +216,6 @@ class ComputerManager : public QObject
 
     friend class DeferredHostDeletionTask;
     friend class PendingAddTask;
-    friend class PendingPairingTask;
-    friend class PendingOTPPairingTask;
     friend class DelayedFlushThread;
 
 public:
@@ -239,15 +238,16 @@ public:
 
     QString generatePinString();
 
-    void pairHost(NvComputer* computer, QString pin);
+    // Both return the number of this attempt, a new one each time and never 0. pairingCompleted() has it.
+    int pairHost(NvComputer* computer, QString pin);
 
-    void pairHostWithOTP(NvComputer* computer, QString pin, QString passphrase);
+    int pairHostWithOTP(NvComputer* computer, QString pin, QString passphrase);
 
     void quitRunningApp(NvComputer* computer);
 
     QVector<NvComputer*> getComputers();
 
-    // computer is deleted inside this call
+    // computer leaves the list inside this call, and is deleted soon after on another thread
     void deleteHost(NvComputer* computer);
 
     void renameHost(NvComputer* computer, QString name);
@@ -257,7 +257,11 @@ public:
 signals:
     void computerStateChanged(NvComputer* computer);
 
-    void pairingCompleted(NvComputer* computer, QString error);
+    // From inside deleteHost(), on its thread. The computer is no longer in getComputers() and is
+    // deleted soon after: nothing may use the pointer after this signal.
+    void computerRemoved(NvComputer* computer);
+
+    void pairingCompleted(NvComputer* computer, QString error, int attempt);
 
     void computerAddCompleted(QVariant success, QVariant detectedPortBlocking);
 
@@ -271,6 +275,12 @@ private slots:
     void handleMdnsServiceResolved(MdnsPendingComputer* computer, QVector<QHostAddress>& addresses);
 
 private:
+    template<typename Task, typename... Args>
+    int startPairing(NvComputer* computer, Args... args);
+
+    // False for a computer that was deleted. True can become false only on the GUI thread, in deleteHost().
+    bool isKnown(NvComputer* computer);
+
     void saveHosts();
 
     void saveHost(NvComputer* computer);
@@ -281,6 +291,13 @@ private:
 
     StreamingPreferences* m_Prefs;
     int m_PollingRef;
+    // A PC answers a PIN only when it is typed there, also after the user gave up. So pairing has threads
+    // of its own, as many as it needs, and what uses the global pool goes on. The pool waits for them when
+    // it goes; NvHTTP aborts their requests before, when the app is about to quit.
+    QThreadPool m_PairingPool;
+    // The running attempts by their number, without those of deleted computers. Only for the GUI thread.
+    QHash<int, NvComputer*> m_Pairings;
+    int m_PairingAttempts = 0;
     QReadWriteLock m_Lock;
     QMap<QString, NvComputer*> m_KnownHosts;
     QMap<QString, ComputerPollingEntry*> m_PollEntries;
