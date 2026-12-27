@@ -22,6 +22,9 @@ struct GamepadState {
     bool clickpadButtonEmulationEnabled;
     bool emulatedClickpadButtonDown;
 
+    // Gamepad buttons whose emulated mouse button is down on the host
+    int emulatedMouseButtons;
+
 #if SDL_VERSION_ATLEAST(2, 0, 14)
     uint8_t gyroReportPeriodMs;
     float lastGyroEventData[SDL_arraysize(SDL_ControllerSensorEvent::data)];
@@ -138,6 +141,14 @@ public:
 
     void notifyFocusLost();
 
+    // Releases what the controllers hold on the host. From then on, controller
+    // input is tracked but not sent until the menu closes.
+    void notifyMenuOpened();
+
+    void toggleFullScreen() { performSpecialKeyCombo(KeyComboToggleFullScreen); }
+
+    void toggleMouseMode() { performSpecialKeyCombo(KeyComboToggleMouseMode); }
+
     bool isCaptureActive();
 
     bool isSystemKeyCaptureActive();
@@ -174,6 +185,8 @@ private:
     findStateForGamepad(SDL_JoystickID id);
 
     void sendGamepadState(GamepadState* state);
+
+    void sendEmulatedMouseButton(GamepadState* state, int gamepadButton, bool pressed);
 
     void sendGamepadBatteryState(GamepadState* state, SDL_JoystickPowerLevel level);
 

@@ -155,6 +155,13 @@ public:
     // Thread-safe: queues a microphone mute toggle onto the session's event loop.
     void requestMicrophoneMuteToggle();
 
+    // Thread-safe: these queue the change onto the session's event loop.
+    void requestToggleFullScreen();
+    void requestToggleMouseMode();
+
+    // Thread-safe: true while the in-stream menu is open and the game must not get input.
+    bool isMenuOpen() const;
+
 signals:
     void stageStarting(QString stage);
 
@@ -213,6 +220,8 @@ private:
 
     // Must run on the session's event loop thread
     void toggleMicrophoneMute();
+
+    void onMenuVisibilityChanged();
 
     void updateOptimalWindowDisplayMode();
 
@@ -332,6 +341,7 @@ private:
     MicrophoneCapture* m_MicrophoneCapture;
     bool m_MicrophoneEnabled;
     std::atomic_bool m_MicrophoneMuted; // also read by the overlay timer thread
+    std::atomic_bool m_MenuOpen; // also read by the mouse emulation timer thread
 
     static CONNECTION_LISTENER_CALLBACKS k_ConnCallbacks;
     static Session* s_ActiveSession;
