@@ -55,6 +55,10 @@
 #include "backend/clipboardmanager.h"
 #include "backend/servercommandmanager.h"
 #include "backend/quickmenumanager.h"
+#include "trial/trialfonts.h"
+#if defined(Q_OS_DARWIN) && QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+#include "trial/macgraphics.h"
+#endif
 
 #if defined(Q_OS_WIN32)
 #define IS_UNSPECIFIED_HANDLE(x) ((x) == INVALID_HANDLE_VALUE || (x) == NULL)
@@ -551,6 +555,14 @@ int main(int argc, char *argv[])
     qputenv("QSG_RENDER_LOOP", "basic");
 #endif
 
+#if defined(Q_OS_DARWIN) && QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
+    // Qt 5 draws Qt Quick with Metal on macOS, so a Mac without it needs software drawing
+    if (!qEnvironmentVariableIsSet("QT_QUICK_BACKEND") && !macHasMetal()) {
+        qputenv("QT_QUICK_BACKEND", "software");
+        qInfo("OP-TRIAL software drawing on");
+    }
+#endif
+
 #if defined(Q_OS_DARWIN) && defined(QT_DEBUG)
     // Enable Metal valiation for debug builds
     qputenv("MTL_DEBUG_LAYER", "1");
@@ -644,6 +656,10 @@ int main(int argc, char *argv[])
 #endif
 
     QGuiApplication app(argc, argv);
+
+    if (!loadTrialFonts()) {
+        qWarning("OP-TRIAL fonts failed to load");
+    }
 
 #ifndef STEAM_LINK
     // Force use of the KMSDRM backend for SDL when using Qt platform plugins
