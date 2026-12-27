@@ -221,6 +221,12 @@ void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
         }
     }
 
+    // The menu has the keyboard while it's open. Return before the key is tracked
+    // as down, since the host never sees the press. Releases still pass.
+    if (event->state == SDL_PRESSED && Session::get()->isMenuOpen()) {
+        return;
+    }
+
     // Set modifier flags
     modifiers = 0;
     if (event->keysym.mod & KMOD_CTRL) {
