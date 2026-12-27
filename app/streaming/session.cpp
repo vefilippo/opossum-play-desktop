@@ -1953,15 +1953,21 @@ void Session::onMenuVisibilityChanged()
     const bool open = m_QuickMenuManager->isVisible();
     m_MenuOpen.store(open);
 
-    if (open && m_InputHandler != nullptr) {
-        m_InputHandler->notifyMenuOpened();
+    if (m_InputHandler != nullptr) {
+        if (open) {
+            m_InputHandler->notifyMenuOpened();
+        }
+        else {
+            m_InputHandler->notifyMenuClosed();
+        }
     }
 }
 
-// Input that must not reach the game while the menu is open. Releases always
-// pass, so nothing held when the menu opened stays pressed on the host.
-// Controller buttons and axes pass too: the input handler keeps tracking them
-// and holds them back itself.
+// Input to drop while the menu is open. Everything else goes to the input handler:
+// - Key and mouse button releases, which it sends only if the host got the press.
+// - Controller buttons and axes, which it tracks but doesn't send.
+// - Finger and touchpad releases, which it always sends, so that no touch stays
+//   down on the host.
 static bool isInputHeldBackByMenu(const SDL_Event& event)
 {
     switch (event.type) {

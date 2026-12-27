@@ -19,6 +19,8 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
       m_PendingMouseButtonsAllUpOnVideoRegionLeave(false),
       m_PointerRegionLockActive(false),
       m_PointerRegionLockToggledByUser(false),
+      m_MouseButtonsDown(0),
+      m_CaptureMouseAfterMenu(false),
       m_FakeCaptureActive(false),
       m_CaptureSystemKeysMode(prefs.captureSysKeysMode),
       m_MouseCursorCapturedVisibilityState(SDL_DISABLE),
@@ -273,8 +275,8 @@ void SdlInputHandler::raiseAllKeys()
                 "Raising %d keys",
                 (int)m_KeysDown.count());
 
-    for (auto keyDown : m_KeysDown) {
-        LiSendKeyboardEvent(keyDown, KEY_ACTION_UP, 0);
+    for (const auto& keyDown : m_KeysDown) {
+        LiSendKeyboardEvent2(keyDown.first, KEY_ACTION_UP, 0, keyDown.second);
     }
 
     m_KeysDown.clear();
@@ -313,6 +315,61 @@ void SdlInputHandler::notifyFocusLost()
     // Raise all keys that are currently pressed. If we don't do this, certain keys
     // used in shortcuts that cause focus loss (such as Alt+Tab) may get stuck down.
     raiseAllKeys();
+}
+
+void SdlInputHandler::notifyMenuOpened()
+{
+    // Whether to capture the mouse again when the menu closes
+    m_CaptureMouseAfterMenu = isCaptureActive();
+
+    // The menu window may get the releases of what is held now, so release it here
+    raiseAllKeys();
+
+    for (int button = BUTTON_LEFT; button <= BUTTON_X2; button++) {
+        if (m_MouseButtonsDown & (1 << button)) {
+            LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, button);
+        }
+    }
+    m_MouseButtonsDown = 0;
+
+    if (LiGetHostFeatureFlags() & LI_FF_PEN_TOUCH_EVENTS) {
+        LiSendTouchEvent(LI_TOUCH_EVENT_CANCEL_ALL, 0, 0.0f, 0.0f, 0.0f,
+                         0.0f, 0.0f, LI_ROT_UNKNOWN);
+    }
+
+    // These would press a mouse button on the host while the menu is open
+    SDL_RemoveTimer(m_LongPressTimer);
+    m_LongPressTimer = 0;
+    SDL_RemoveTimer(m_DragTimer);
+    m_DragTimer = 0;
+
+    for (int i = 0; i < MAX_GAMEPADS; i++) {
+        GamepadState* state = &m_GamepadState[i];
+        if (state->controller == nullptr) {
+            continue;
+        }
+
+        LiSendMultiControllerEvent(state->index, m_GamepadMask,
+                                   0, 0, 0, 0, 0, 0, 0);
+
+        for (int button : { A_FLAG, B_FLAG, X_FLAG, LB_FLAG, RB_FLAG }) {
+            sendEmulatedMouseButton(state, button, false);
+        }
+
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+        // The host keeps the last rotation speed it got, so stop the rotation
+        if (state->gyroReportPeriodMs) {
+            LiSendControllerMotionEvent((uint8_t)state->index, LI_MOTION_TYPE_GYRO, 0, 0, 0);
+        }
+#endif
+    }
+}
+
+void SdlInputHandler::notifyMenuClosed()
+{
+    if (m_CaptureMouseAfterMenu && !isCaptureActive()) {
+        setCaptureActive(true);
+    }
 }
 
 bool SdlInputHandler::isCaptureActive()
@@ -381,6 +438,11 @@ bool SdlInputHandler::isSystemKeyCaptureActive()
 
 void SdlInputHandler::setCaptureActive(bool active)
 {
+    if (active && Session::get()->isMenuOpen()) {
+        // Leave the mouse to the menu. notifyMenuClosed() captures it again.
+        return;
+    }
+
     if (active) {
         // If we're in relative mode, try to activate SDL's relative mouse mode
         if (m_AbsoluteMouseMode || SDL_SetRelativeMouseMode(SDL_TRUE) < 0) {

@@ -157,36 +157,6 @@ void SdlInputHandler::sendEmulatedMouseButton(GamepadState* state, int gamepadBu
     LiSendMouseButtonEvent(pressed ? BUTTON_ACTION_PRESS : BUTTON_ACTION_RELEASE, mouseButton);
 }
 
-void SdlInputHandler::notifyMenuOpened()
-{
-    // These would press a mouse button on the host while the menu is open
-    SDL_RemoveTimer(m_LongPressTimer);
-    m_LongPressTimer = 0;
-    SDL_RemoveTimer(m_DragTimer);
-    m_DragTimer = 0;
-
-    for (int i = 0; i < MAX_GAMEPADS; i++) {
-        GamepadState* state = &m_GamepadState[i];
-        if (state->controller == nullptr) {
-            continue;
-        }
-
-        LiSendMultiControllerEvent(state->index, m_GamepadMask,
-                                   0, 0, 0, 0, 0, 0, 0);
-
-        for (int button : { A_FLAG, B_FLAG, X_FLAG, LB_FLAG, RB_FLAG }) {
-            sendEmulatedMouseButton(state, button, false);
-        }
-
-#if SDL_VERSION_ATLEAST(2, 0, 14)
-        // The host keeps the last rotation speed it got, so stop the rotation
-        if (state->gyroReportPeriodMs) {
-            LiSendControllerMotionEvent((uint8_t)state->index, LI_MOTION_TYPE_GYRO, 0, 0, 0);
-        }
-#endif
-    }
-}
-
 void SdlInputHandler::sendGamepadBatteryState(GamepadState* state, SDL_JoystickPowerLevel level)
 {
     uint8_t batteryPercentage;

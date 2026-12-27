@@ -141,9 +141,11 @@ public:
 
     void notifyFocusLost();
 
-    // Releases what the controllers hold on the host. From then on, controller
-    // input is tracked but not sent until the menu closes.
+    // Releases everything held on the host. From then on, controller input is
+    // tracked but not sent until the menu closes.
     void notifyMenuOpened();
+
+    void notifyMenuClosed();
 
     void toggleFullScreen() { performSpecialKeyCombo(KeyComboToggleFullScreen); }
 
@@ -229,7 +231,9 @@ private:
 
     int m_GamepadMask;
     GamepadState m_GamepadState[MAX_GAMEPADS];
-    QSet<short> m_KeysDown;
+    QSet<QPair<short, char>> m_KeysDown; // Key code and SS_KBE flags, as sent to the host
+    int m_MouseButtonsDown; // Mask of (1 << BUTTON_*), as sent to the host
+    bool m_CaptureMouseAfterMenu;
     bool m_FakeCaptureActive;
     QString m_OldIgnoreDevices;
     QString m_OldIgnoreDevicesExcept;
