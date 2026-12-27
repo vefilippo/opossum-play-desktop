@@ -133,8 +133,11 @@ void QuickMenuManager::loadMenu()
 {
     if (m_menuWindow == nullptr) {
         m_menuWindow = new TrialMenuWindow(this);
-        connect(m_menuWindow, &TrialMenuWindow::actionChosen, this, &QuickMenuManager::onMenuAction);
-        connect(m_menuWindow, &TrialMenuWindow::closed, this, &QuickMenuManager::onMenuClosed);
+        // Direct, because no Qt event loop runs during the stream
+        connect(m_menuWindow, &TrialMenuWindow::actionChosen,
+                this, &QuickMenuManager::onMenuAction, Qt::DirectConnection);
+        connect(m_menuWindow, &TrialMenuWindow::closed,
+                this, &QuickMenuManager::onMenuClosed, Qt::DirectConnection);
     }
 }
 

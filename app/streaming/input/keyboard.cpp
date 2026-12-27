@@ -39,6 +39,9 @@ void SdlInputHandler::performSpecialKeyCombo(KeyCombo combo)
         else {
             // Stop handling future input
             setCaptureActive(!isCaptureActive());
+
+            // Don't capture the mouse later because of a menu that was closed before
+            m_CaptureMouseAfterMenu = false;
         }
 
         // Force raise all keys to ensure they aren't stuck,

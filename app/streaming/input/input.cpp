@@ -377,7 +377,19 @@ void SdlInputHandler::notifyMenuClosed()
 {
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, m_BackgroundGamepad ? "1" : "0");
 
-    if (m_CaptureMouseAfterMenu && !isCaptureActive() && SDL_GetKeyboardFocus() == m_Window) {
+    captureMouseAfterMenu();
+}
+
+void SdlInputHandler::notifyFocusGained()
+{
+    captureMouseAfterMenu();
+}
+
+void SdlInputHandler::captureMouseAfterMenu()
+{
+    // The system may give our window the keyboard only later. The mouse can't be
+    // captured before that.
+    if (m_CaptureMouseAfterMenu && SDL_GetKeyboardFocus() == m_Window) {
         setCaptureActive(true);
     }
 }
@@ -454,6 +466,8 @@ void SdlInputHandler::setCaptureActive(bool active)
     }
 
     if (active) {
+        m_CaptureMouseAfterMenu = false;
+
         // If we're in relative mode, try to activate SDL's relative mouse mode
         if (m_AbsoluteMouseMode || SDL_SetRelativeMouseMode(SDL_TRUE) < 0) {
             // Relative mouse mode didn't work or was disabled, so we'll just hide the cursor

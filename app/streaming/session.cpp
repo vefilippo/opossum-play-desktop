@@ -537,6 +537,14 @@ Session::getDecoderAvailability(SDL_Window* window,
 
 void Session::toggleQuickMenu()
 {
+    if (m_ThreadedExec) {
+        // Qt windows only work on the main thread, which is waiting for this one
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
+                    "OP-TRIAL menu not available on X11 and Wayland");
+        showNotice("The menu is not available on this system");
+        return;
+    }
+
     if (m_QuickMenuManager) {
         m_QuickMenuManager->toggle();
     }
@@ -2047,22 +2055,30 @@ static bool isInputHeldBackByMenu(const SDL_Event& event)
     }
 }
 
+void Session::showNotice(const char* text)
+{
+    if (m_MicrophoneMuted.load()) {
+        return;
+    }
+
+    m_OverlayManager.updateOverlayText(Overlay::OverlayServerCommands, text);
+    m_OverlayManager.setOverlayState(Overlay::OverlayServerCommands, true);
+    SDL_AddTimer(2000, [](Uint32, void*) -> Uint32 {
+        // Only hide the notice if the mute indicator didn't replace it meanwhile
+        Session* session = Session::get();
+        if (session != nullptr && !session->m_MicrophoneMuted.load()) {
+            session->m_OverlayManager.setOverlayState(Overlay::OverlayServerCommands, false);
+        }
+        return 0;
+    }, nullptr);
+}
+
 void Session::toggleMicrophoneMute()
 {
     if (m_MicrophoneCapture == nullptr) {
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
                     "Ignoring microphone mute toggle: no microphone is being streamed");
-        m_OverlayManager.updateOverlayText(Overlay::OverlayServerCommands,
-                                           "Microphone is not being streamed");
-        m_OverlayManager.setOverlayState(Overlay::OverlayServerCommands, true);
-        SDL_AddTimer(2000, [](Uint32, void*) -> Uint32 {
-            // Only hide the notice if the mute indicator didn't replace it meanwhile
-            Session* session = Session::get();
-            if (session != nullptr && !session->m_MicrophoneMuted.load()) {
-                session->m_OverlayManager.setOverlayState(Overlay::OverlayServerCommands, false);
-            }
-            return 0;
-        }, nullptr);
+        showNotice("Microphone is not being streamed");
         return;
     }
 
@@ -2522,6 +2538,9 @@ void Session::execInternal()
                     // Changing to or from full screen, a click beside the menu or coming back
                     // from another program gave the keyboard to the stream
                     m_QuickMenuManager->activateMenu();
+                }
+                else {
+                    m_InputHandler->notifyFocusGained();
                 }
                 break;
             case SDL_WINDOWEVENT_LEAVE:

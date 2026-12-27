@@ -145,9 +145,11 @@ public:
     // input is tracked but not sent until the menu closes.
     void notifyMenuOpened();
 
-    // Captures the mouse again if it was captured before and the stream window has
-    // the keyboard. Otherwise a click captures it.
+    // Captures the mouse again if it was captured before the menu opened, now or as
+    // soon as the stream window has the keyboard
     void notifyMenuClosed();
+
+    void notifyFocusGained();
 
     void toggleFullScreen() { performSpecialKeyCombo(KeyComboToggleFullScreen); }
 
@@ -206,6 +208,8 @@ private:
 
     void performSpecialKeyCombo(KeyCombo combo);
 
+    void captureMouseAfterMenu();
+
     static
     Uint32 longPressTimerCallback(Uint32 interval, void* param);
 
@@ -238,7 +242,7 @@ private:
     GamepadState m_GamepadState[MAX_GAMEPADS];
     QSet<QPair<short, char>> m_KeysDown; // Key code and SS_KBE flags, as sent to the host
     int m_MouseButtonsDown; // Mask of (1 << BUTTON_*), as sent to the host
-    bool m_CaptureMouseAfterMenu;
+    bool m_CaptureMouseAfterMenu; // stays set after closing until the mouse is captured
     bool m_FakeCaptureActive;
     QString m_OldIgnoreDevices;
     QString m_OldIgnoreDevicesExcept;

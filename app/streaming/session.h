@@ -221,6 +221,9 @@ private:
     // Must run on the session's event loop thread
     void toggleMicrophoneMute();
 
+    // Shows a text over the stream for 2 seconds, unless the mute indicator is there
+    void showNotice(const char* text);
+
     void onMenuVisibilityChanged();
 
     // These bring the open menu up to date with the stream window and the session
