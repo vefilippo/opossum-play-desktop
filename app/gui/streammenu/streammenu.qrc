@@ -1,0 +1,9 @@
+<RCC>
+    <qresource prefix="/gui/streammenu">
+        <file>qmldir</file>
+        <file>StreamMenu.qml</file>
+        <file>MenuButton.qml</file>
+        <file>MenuQuestion.qml</file>
+        <file>MenuTile.qml</file>
+    </qresource>
+</RCC>

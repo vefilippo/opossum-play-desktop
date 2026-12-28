@@ -5,6 +5,7 @@ Pheme streams games and desktops from a PC running [Apollo](https://github.com/C
 - [Setting up a host](#setting-up-a-host): add a PC and pair it
 - [Playing](#playing): games, quitting, card menus
 - [Controller and keyboard](#controller-and-keyboard)
+- [During a stream](#during-a-stream): the stream menu and its shortcuts
 - [Settings](#settings)
 - [Troubleshooting](#troubleshooting)
 - [Speed test](#speed-test)
@@ -13,7 +14,7 @@ Pheme streams games and desktops from a PC running [Apollo](https://github.com/C
 
 ## Setting up a host
 
-1. **Install Apollo or Sunshine on the PC you want to stream from.** Apollo is needed for clipboard sharing, one-time passwords, the virtual display and the server commands in the Quick Menu. The microphone needs an [Apollo version that supports it](https://github.com/vefilippo/Apollo/releases).
+1. **Install Apollo or Sunshine on the PC you want to stream from.** Apollo is needed for clipboard sharing, one-time passwords, the virtual display and the PC commands in the [stream menu](#during-a-stream). The microphone needs an [Apollo version that supports it](https://github.com/vefilippo/Apollo/releases).
 2. **Find the PC in Pheme.** PCs on the same network appear by themselves under **Your consoles**. If yours doesn't, choose **Add a console** and enter its address or its name on the network.
 3. **Pair it.** Select a card that says *Not paired yet. Select it to pair.* With Apollo, Pheme asks for a one-time password; with other software it shows a PIN. To choose yourself, open the card's menu (the three dots).
 4. **Choose a game** below the cards and play.
@@ -88,7 +89,51 @@ You can use all of the home screen and Settings without a mouse.
 | Add a console | | Ctrl + N (Mac: Cmd + N) |
 | Open this page | | F1 (Windows) |
 
-With a mouse, right-click a card or game to open its menu; on a touchscreen, hold it. If A and B are the wrong way round on your controller, turn on *Settings → Controller → Swap A/B and X/Y*. Shortcuts for use during a stream are in the [README](../README.md#shortcuts).
+With a mouse, right-click a card or game to open its menu; on a touchscreen, hold it. If A and B are the wrong way round on your controller, turn on *Settings → Controller → Swap A/B and X/Y*. For the controller and the keyboard during a stream, see [During a stream](#during-a-stream).
+
+## During a stream
+
+The stream menu opens over the game, which keeps running. While it is open, your keys, buttons and clicks stay in the menu.
+
+| To | Controller | Keyboard |
+|----|------------|----------|
+| Open the menu | `Select + L1 + R1 + Y` | `Ctrl + Alt + Shift + \` (Mac: `Control + Option + Shift + \`) |
+| Move | D-pad | Arrow keys |
+| Choose | A | Enter or Space |
+| Go back one step, then close the menu | B, or the opening buttons again | Esc, or the opening keys again |
+
+You can also click or touch what you want.
+
+The menu opens as one row, with **Leave session** above it. Leaving doesn't quit the game, unless **Close the game when I leave** is on in Settings.
+
+| Tile | What it does |
+|------|--------------|
+| **Microphone** | Mutes and unmutes your microphone. It also says if the microphone is off in Settings, or if the PC didn't accept it |
+| **Mouse** | Changes between *For games* and *For the desktop* |
+| **Full screen** | Turns full screen on and off |
+| **Stats** | Shows or hides the performance stats |
+| **More** | Makes the menu taller, with what follows. **Less** goes back to one row |
+
+After **More**:
+
+- **Quit game and close** quits the game on the PC and closes Pheme. It asks first: unsaved progress is lost.
+- **Copy from the PC** puts the PC's clipboard text on this device. **Send mine to the PC** puts yours on the PC's clipboard. Both need *Share the clipboard* on in Settings and the PC's permission; the menu says which is missing.
+- **PC commands** are the ones set up in Apollo on that PC; choose one and confirm. The list is there only if the PC has commands and allows this device to use them. Pheme shows that a command was sent; the PC doesn't say what came of it.
+- **Shortcuts during the game** lists the keys below. They work over the game, not while the menu is open.
+
+The menu says *Ctrl+Alt+Shift+* and these keys; on a Mac it is *Control+Option+Shift+*.
+
+| Key, after `Ctrl + Alt + Shift` | Action |
+|-----|--------|
+| `K` | Mute or unmute the microphone |
+| `V` | Type your clipboard text on the PC |
+| `Z` | Give the mouse and keyboard to the PC, or take them back |
+| `Q` | Leave the session |
+| `E` | Quit the game and close Pheme |
+
+The other shortcuts are in the [README](../README.md#shortcuts).
+
+**On Linux** the menu isn't available: Pheme says so over the stream. The keyboard shortcuts work.
 
 ## Settings
 

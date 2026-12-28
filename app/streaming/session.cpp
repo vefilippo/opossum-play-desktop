@@ -3,9 +3,11 @@
 #include "settings/streamingpreferences.h"
 #include "streaming/streamutils.h"
 #include "backend/richpresencemanager.h"
-#include "backend/quickmenumanager.h"
 #include "backend/servercommandmanager.h"
 #include "backend/clipboardmanager.h"
+#include "streaming/menu/menuinput.h"
+#include "streaming/menu/streammenustate.h"
+#include "streaming/menu/streammenuwindow.h"
 
 #include <Limelight.h>
 #include "SDL_compat.h"
@@ -46,6 +48,15 @@
 #define SDL_CODE_GAMECONTROLLER_SET_CONTROLLER_LED 104
 #define SDL_CODE_GAMECONTROLLER_SET_ADAPTIVE_TRIGGERS 105
 #define SDL_CODE_TOGGLE_MICROPHONE_MUTE 106
+// What the stream menu asks for
+#define SDL_CODE_MENU_FULLSCREEN 107
+#define SDL_CODE_MENU_MOUSE_MODE 108
+#define SDL_CODE_MENU_STATS 109
+#define SDL_CODE_MENU_CLOSED 110
+#define SDL_CODE_MENU_COPY 111
+#define SDL_CODE_MENU_SEND 112
+#define SDL_CODE_MENU_COMMAND 113
+#define SDL_CODE_HIDE_NOTICE 114
 
 #include <openssl/rand.h>
 
@@ -533,10 +544,324 @@ Session::getDecoderAvailability(SDL_Window* window,
     return hw ? DecoderAvailability::Hardware : DecoderAvailability::Software;
 }
 
-void Session::toggleQuickMenu()
+static void pushSessionEvent(int code, void* data1 = nullptr, void* data2 = nullptr)
 {
-    if (m_QuickMenuManager) {
-        m_QuickMenuManager->toggle();
+    SDL_Event event;
+    SDL_zero(event);
+    event.type = SDL_USEREVENT;
+    event.user.code = code;
+    event.user.data1 = data1;
+    event.user.data2 = data2;
+    SDL_PushEvent(&event);
+}
+
+void Session::toggleStreamMenu()
+{
+    if (m_ThreadedExec) {
+        // Qt windows only work on the main thread, which is waiting for this one
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
+                    "The stream menu isn't available on X11 and Wayland");
+        showNotice(tr("The menu isn't available on this system"));
+        return;
+    }
+
+    if (m_MenuWindow == nullptr) {
+        return;
+    }
+
+    if (m_MenuWindow->isOpen()) {
+        m_MenuWindow->goBack();
+        return;
+    }
+
+    // Before the menu takes the keyboard: the focus loss that follows must find it open
+    m_MenuOpen.store(true);
+    m_InputHandler->notifyMenuOpened();
+
+    // The list of this moment. A command is sent by its place in it.
+    m_MenuState->setCommands(m_ServerCommandManager->commandNames());
+    {
+        QReadLocker lock(&m_Computer->lock);
+        m_MenuState->setNames(m_App.name, m_Computer->name);
+    }
+    updateMenuState();
+
+    QRect stream;
+    qreal scale;
+    if (getMenuPlace(stream, scale)) {
+        m_MenuWindow->open(stream, scale);
+    }
+    if (!m_MenuWindow->isOpen()) {
+        // It failed to load. Without this, the game would get no input any more.
+        finishClosingMenu(false);
+    }
+}
+
+bool Session::isMenuOpen() const
+{
+    return m_MenuOpen.load();
+}
+
+void Session::createStreamMenu()
+{
+    // Qt windows can only be made on the main thread
+    if (m_ThreadedExec || m_MenuWindow != nullptr) {
+        return;
+    }
+
+    m_MenuState = new StreamMenuState();
+    m_MenuWindow = new StreamMenuWindow(QUrl("qrc:/gui/streammenu/StreamMenu.qml"), m_MenuState);
+
+    // The menu's window is on this thread, and no Qt event loop runs during the stream: SDL's pumps its
+    // events, so these come while the session's event loop waits for SDL's next one
+    connect(m_MenuWindow, &StreamMenuWindow::actionChosen, this, &Session::onMenuAction, Qt::DirectConnection);
+    connect(m_MenuWindow, &StreamMenuWindow::closed, this, &Session::onMenuWindowClosed, Qt::DirectConnection);
+}
+
+void Session::destroyStreamMenu()
+{
+    if (m_MenuWindow == nullptr) {
+        return;
+    }
+
+    m_MenuWindow->disconnect(this);
+    m_MenuWindow->close();
+    finishClosingMenu(false);
+
+    delete m_MenuWindow;
+    m_MenuWindow = nullptr;
+    delete m_MenuState;
+    m_MenuState = nullptr;
+
+    // What the menu asked for and the loop didn't do: never in the next session, to another PC maybe
+    SDL_Event events[64];
+    QVector<SDL_Event> others;
+    int count;
+    while ((count = SDL_PeepEvents(events, 64, SDL_GETEVENT, SDL_USEREVENT, SDL_USEREVENT)) > 0) {
+        for (int i = 0; i < count; i++) {
+            switch (events[i].user.code) {
+            case SDL_CODE_MENU_COMMAND:
+                delete static_cast<QString*>(events[i].user.data2);
+                break;
+            case SDL_CODE_MENU_FULLSCREEN:
+            case SDL_CODE_MENU_MOUSE_MODE:
+            case SDL_CODE_MENU_STATS:
+            case SDL_CODE_MENU_CLOSED:
+            case SDL_CODE_MENU_COPY:
+            case SDL_CODE_MENU_SEND:
+                break;
+            default:
+                others.append(events[i]);
+                break;
+            }
+        }
+    }
+    for (SDL_Event& event : others) {
+        SDL_PushEvent(&event);
+    }
+}
+
+void Session::onMenuAction(const QString& action, int index)
+{
+    if (action == "microphone") {
+        requestMicrophoneMuteToggle();
+    }
+    else if (action == "mouse") {
+        pushSessionEvent(SDL_CODE_MENU_MOUSE_MODE);
+    }
+    else if (action == "fullscreen") {
+        pushSessionEvent(SDL_CODE_MENU_FULLSCREEN);
+    }
+    else if (action == "stats") {
+        pushSessionEvent(SDL_CODE_MENU_STATS);
+    }
+    else if (action == "leave") {
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "Leaving the session from the stream menu");
+        SDL_Event event;
+        SDL_zero(event);
+        event.type = SDL_QUIT;
+        event.quit.timestamp = SDL_GetTicks();
+        SDL_PushEvent(&event);
+    }
+    else if (action == "quit") {
+        // As Ctrl+Alt+Shift+E does it
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "Quitting the game from the stream menu");
+        setShouldExitAfterQuit();
+        SDL_Event event;
+        SDL_zero(event);
+        event.type = SDL_QUIT;
+        event.quit.timestamp = SDL_GetTicks();
+        SDL_PushEvent(&event);
+    }
+    else if (action == "copy" || action == "send" || action == "command") {
+        // These wait for the PC: the stream gets the input back first
+        m_MenuWindow->close();
+        if (action == "copy") {
+            pushSessionEvent(SDL_CODE_MENU_COPY);
+        }
+        else if (action == "send") {
+            pushSessionEvent(SDL_CODE_MENU_SEND);
+        }
+        else {
+            // The name the menu showed at that place. The PC's list must still have it there.
+            pushSessionEvent(SDL_CODE_MENU_COMMAND, reinterpret_cast<void*>(static_cast<intptr_t>(index)),
+                             new QString(m_MenuState->commands().value(index)));
+        }
+    }
+    else {
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "Unknown stream menu action");
+    }
+}
+
+void Session::onMenuWindowClosed()
+{
+    // Whether the menu had the keyboard, which goes back to the stream then. Qt still knows it now.
+    const bool hadKeyboard = QGuiApplication::focusWindow() != nullptr;
+    pushSessionEvent(SDL_CODE_MENU_CLOSED, reinterpret_cast<void*>(static_cast<intptr_t>(hadKeyboard)));
+}
+
+void Session::finishClosingMenu(bool takeKeyboard)
+{
+    if (!m_MenuOpen.load()) {
+        return;
+    }
+    m_MenuOpen.store(false);
+
+    // Take the keyboard back from the menu, but not from another program
+    if (takeKeyboard) {
+        SDL_RaiseWindow(m_Window);
+    }
+    m_InputHandler->notifyMenuClosed();
+}
+
+bool Session::getMenuPlace(QRect& stream, qreal& scale)
+{
+    // Windows puts minimized windows far outside the screen
+    if (SDL_GetWindowFlags(m_Window) & SDL_WINDOW_MINIMIZED) {
+        return false;
+    }
+
+    int x, y, width, height;
+    SDL_GetWindowPosition(m_Window, &x, &y);
+    SDL_GetWindowSize(m_Window, &width, &height);
+    stream = QRect(x, y, width, height);
+
+#ifdef Q_OS_DARWIN
+    // SDL's coordinates are points already
+    scale = 1;
+#else
+    // SDL's are pixels: the scale is that of the screen the stream is on, as Qt has it
+    scale = 1;
+    const QList<QScreen*> screens = QGuiApplication::screens();
+    for (const QScreen* screen : screens) {
+        const QRect pixels(screen->geometry().topLeft(), screen->geometry().size() * screen->devicePixelRatio());
+        if (pixels.contains(stream.center())) {
+            scale = screen->devicePixelRatio();
+            break;
+        }
+    }
+#endif
+    return true;
+}
+
+void Session::updateMenuPlace()
+{
+    QRect stream;
+    qreal scale;
+    if (m_MenuWindow != nullptr && m_MenuWindow->isOpen() && getMenuPlace(stream, scale)) {
+        m_MenuWindow->setStream(stream, scale);
+    }
+}
+
+void Session::updateMenuState()
+{
+    if (!m_MenuOpen.load() || m_MenuState == nullptr || m_InputHandler == nullptr) {
+        return;
+    }
+
+    StreamMenuState::Microphone microphone;
+    if (!m_Preferences->enableMicrophone) {
+        microphone = StreamMenuState::MicOffInSettings;
+    }
+    else if (m_MicrophoneCapture == nullptr) {
+        microphone = StreamMenuState::MicNotAccepted;
+    }
+    else {
+        microphone = m_MicrophoneMuted.load() ? StreamMenuState::MicMuted : StreamMenuState::MicOn;
+    }
+
+    m_MenuState->setTiles(microphone,
+                          m_InputHandler->isAbsoluteMouseMode(),
+                          SDL_GetWindowFlags(m_Window) & SDL_WINDOW_FULLSCREEN,
+                          m_OverlayManager.isOverlayEnabled(Overlay::OverlayDebug));
+
+    // "Share the clipboard" in Settings first, then what this PC allows
+    const auto clipboard = [this](bool allowed) {
+        if (!m_ClipboardManager->isEnabled()) {
+            return StreamMenuState::ClipOffInSettings;
+        }
+        return allowed ? StreamMenuState::ClipAllowed : StreamMenuState::ClipNotAllowed;
+    };
+    m_MenuState->setClipboard(clipboard(m_ClipboardManager->canCopyFromPc()),
+                              clipboard(m_ClipboardManager->canSendToPc()));
+}
+
+void Session::copyClipboardFromPc()
+{
+    switch (m_ClipboardManager->getClipboardNow()) {
+    case ClipboardManager::Done:
+        showNotice(tr("Copied from the PC"));
+        break;
+    case ClipboardManager::Empty:
+        showNotice(tr("Nothing to copy on the PC"));
+        break;
+    case ClipboardManager::NotAllowed:
+        showNotice(tr("This PC doesn't allow it"));
+        break;
+    case ClipboardManager::NotStreaming:
+    case ClipboardManager::Failed:
+    case ClipboardManager::TooLarge:
+        showNotice(tr("Couldn't reach the PC"));
+        break;
+    }
+}
+
+void Session::sendClipboardToPc()
+{
+    switch (m_ClipboardManager->sendClipboardNow()) {
+    case ClipboardManager::Done:
+        showNotice(tr("Sent to the PC"));
+        break;
+    case ClipboardManager::Empty:
+        // No text on this device, or only a picture: the PC's text stays as it is
+        showNotice(tr("Nothing to send"));
+        break;
+    case ClipboardManager::TooLarge:
+        showNotice(tr("Too much text to send"));
+        break;
+    case ClipboardManager::NotAllowed:
+        showNotice(tr("This PC doesn't allow it"));
+        break;
+    case ClipboardManager::NotStreaming:
+    case ClipboardManager::Failed:
+        showNotice(tr("Couldn't reach the PC"));
+        break;
+    }
+}
+
+void Session::sendServerCommand(int index, const QString& name)
+{
+    switch (m_ServerCommandManager->sendCommand(index, name)) {
+    case ServerCommandManager::Sent:
+        // Sent, not done: the PC doesn't say what came of it
+        showNotice(tr("%1 sent to the PC").arg(name));
+        break;
+    case ServerCommandManager::Gone:
+        showNotice(tr("%1 is no longer on this PC").arg(name));
+        break;
+    case ServerCommandManager::Failed:
+        showNotice(tr("Couldn't reach the PC"));
+        break;
     }
 }
 
@@ -620,7 +945,10 @@ Session::Session(NvComputer* computer, NvApp& app, StreamingPreferences *prefere
       m_AudioRenderer(nullptr),
     m_AudioSampleCount(0),
     m_DropAudioEndTime(0),
-    m_QuickMenuManager(new QuickMenuManager()),
+    m_MenuState(nullptr),
+    m_MenuWindow(nullptr),
+    m_MenuOpen(false),
+    m_NoticeCount(0),
     m_ServerCommandManager(new ServerCommandManager()),
     m_ClipboardManager(ClipboardManager::instance()),
     m_MicrophoneCapture(nullptr),
@@ -1032,7 +1360,7 @@ bool Session::initialize()
     }
 
     // Initialize ServerCommandManager and ClipboardManager after everything is configured
-    if (m_ServerCommandManager && m_QuickMenuManager && m_ClipboardManager) {
+    if (m_ServerCommandManager && m_ClipboardManager) {
         // Set up the ServerCommandManager with the computer and HTTP client
         NvHTTP* httpClient = new NvHTTP(m_Computer);
         m_ServerCommandManager->setConnection(m_Computer, httpClient);
@@ -1040,21 +1368,11 @@ bool Session::initialize()
         // Set up the ClipboardManager with the same HTTP client
         m_ClipboardManager->setConnection(m_Computer, httpClient);
         
-        // Connect the ServerCommandManager to the QuickMenuManager
-        m_QuickMenuManager->setServerCommandManager(m_ServerCommandManager);
-        
-        // Connect the ClipboardManager to the QuickMenuManager
-        m_QuickMenuManager->setClipboardManager(m_ClipboardManager);
-        
-        // Connect signals for permission updates
-        connect(m_ServerCommandManager, &ServerCommandManager::permissionChanged,
-                m_QuickMenuManager, &QuickMenuManager::serverCommandsChanged);
-        
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
-                    "ServerCommandManager and ClipboardManager initialized and connected to QuickMenuManager");
+                    "ServerCommandManager and ClipboardManager initialized");
     } else {
         SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
-                    "Failed to initialize ServerCommandManager, ClipboardManager or QuickMenuManager is null");
+                    "Failed to initialize ServerCommandManager or ClipboardManager is null");
     }
 
     return true;
@@ -1662,6 +1980,11 @@ void Session::toggleFullscreen()
 
     // Input handler might need stop/stop mouse grab after changing modes
     m_InputHandler->updatePointerRegionLock();
+
+    // SDL sends no event for a position that we set ourselves, as above
+    if (isMenuOpen()) {
+        updateMenuPlace();
+    }
 }
 
 void Session::notifyMouseEmulationMode(bool enabled)
@@ -1921,22 +2244,21 @@ void Session::requestMicrophoneMuteToggle()
     SDL_PushEvent(&event);
 }
 
+static QString microphoneMutedText()
+{
+#ifdef Q_OS_DARWIN
+    return Session::tr("Microphone muted (Control+Option+Shift+K to unmute)");
+#else
+    return Session::tr("Microphone muted (Ctrl+Alt+Shift+K to unmute)");
+#endif
+}
+
 void Session::toggleMicrophoneMute()
 {
     if (m_MicrophoneCapture == nullptr) {
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
                     "Ignoring microphone mute toggle: no microphone is being streamed");
-        m_OverlayManager.updateOverlayText(Overlay::OverlayServerCommands,
-                                           "Microphone is not being streamed");
-        m_OverlayManager.setOverlayState(Overlay::OverlayServerCommands, true);
-        SDL_AddTimer(2000, [](Uint32, void*) -> Uint32 {
-            // Only hide the notice if the mute indicator didn't replace it meanwhile
-            Session* session = Session::get();
-            if (session != nullptr && !session->m_MicrophoneMuted.load()) {
-                session->m_OverlayManager.setOverlayState(Overlay::OverlayServerCommands, false);
-            }
-            return 0;
-        }, nullptr);
+        showNotice(tr("Microphone is not being streamed"));
         return;
     }
 
@@ -1944,11 +2266,42 @@ void Session::toggleMicrophoneMute()
     m_MicrophoneMuted.store(muted);
     m_MicrophoneCapture->setMuted(muted);
 
+    // An older notice's timer must not hide the indicator
+    m_NoticeCount++;
+
     // Keep a visible indicator for as long as the microphone is muted
     if (muted) {
         m_OverlayManager.updateOverlayText(Overlay::OverlayServerCommands,
-                                           "Microphone muted (Ctrl+Alt+Shift+K to unmute)");
+                                           microphoneMutedText().toUtf8().constData());
         m_OverlayManager.setOverlayState(Overlay::OverlayServerCommands, true);
+    }
+    else {
+        m_OverlayManager.setOverlayState(Overlay::OverlayServerCommands, false);
+    }
+}
+
+void Session::showNotice(const QString& text)
+{
+    const int notice = ++m_NoticeCount;
+    m_OverlayManager.updateOverlayText(Overlay::OverlayServerCommands, text.toUtf8().constData());
+    m_OverlayManager.setOverlayState(Overlay::OverlayServerCommands, true);
+    SDL_AddTimer(2000, [](Uint32, void* param) -> Uint32 {
+        // This runs on SDL's timer thread
+        pushSessionEvent(SDL_CODE_HIDE_NOTICE, param);
+        return 0;
+    }, reinterpret_cast<void*>(static_cast<intptr_t>(notice)));
+}
+
+void Session::hideNotice(int notice)
+{
+    // A newer notice, or the mute indicator, took its place
+    if (notice != m_NoticeCount) {
+        return;
+    }
+
+    if (m_MicrophoneMuted.load()) {
+        m_OverlayManager.updateOverlayText(Overlay::OverlayServerCommands,
+                                           microphoneMutedText().toUtf8().constData());
     }
     else {
         m_OverlayManager.setOverlayState(Overlay::OverlayServerCommands, false);
@@ -2171,19 +2524,8 @@ void Session::execInternal()
 
     m_InputHandler->setWindow(m_Window);
 
-    // Set window geometry for QuickMenuManager
-    if (m_QuickMenuManager) {
-        // Get actual window position after SDL window creation
-        int actualX, actualY;
-        SDL_GetWindowPosition(m_Window, &actualX, &actualY);
-        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
-                    "Setting QuickMenuManager geometry: %d,%d %dx%d (actual pos: %d,%d)", 
-                    x, y, width, height, actualX, actualY);
-        m_QuickMenuManager->setWindowGeometry(actualX, actualY, width, height);
-    } else {
-        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION,
-                    "QuickMenuManager is null when trying to set geometry");
-    }
+    // Ahead of time, so that the first opening doesn't hold the stream up
+    createStreamMenu();
 
     QSvgRenderer svgIconRenderer(QString(":/res/pheme.svg"));
     QImage svgImage(ICON_SIZE, ICON_SIZE, QImage::Format_RGBA8888);
@@ -2299,6 +2641,11 @@ void Session::execInternal()
             continue;
         }
 #endif
+        // The menu has the input while it's open
+        if (isMenuOpen() && isHeldBackByMenu(event)) {
+            continue;
+        }
+
         switch (event.type) {
         case SDL_QUIT:
             SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
@@ -2343,6 +2690,39 @@ void Session::execInternal()
             case SDL_CODE_TOGGLE_MICROPHONE_MUTE:
                 toggleMicrophoneMute();
                 break;
+            case SDL_CODE_MENU_FULLSCREEN:
+                // As the key combination does it, keys raised too
+                m_InputHandler->toggleFullScreen();
+                break;
+            case SDL_CODE_MENU_MOUSE_MODE:
+                m_InputHandler->toggleMouseMode();
+                break;
+            case SDL_CODE_MENU_STATS:
+                m_OverlayManager.setOverlayState(Overlay::OverlayDebug,
+                                                 !m_OverlayManager.isOverlayEnabled(Overlay::OverlayDebug));
+                break;
+            case SDL_CODE_MENU_CLOSED:
+                // Unless it was opened again meanwhile
+                if (m_MenuWindow == nullptr || !m_MenuWindow->isOpen()) {
+                    finishClosingMenu(event.user.data1 != nullptr);
+                }
+                break;
+            case SDL_CODE_MENU_COPY:
+                copyClipboardFromPc();
+                break;
+            case SDL_CODE_MENU_SEND:
+                sendClipboardToPc();
+                break;
+            case SDL_CODE_MENU_COMMAND:
+            {
+                QString* name = static_cast<QString*>(event.user.data2);
+                sendServerCommand(static_cast<int>(reinterpret_cast<intptr_t>(event.user.data1)), *name);
+                delete name;
+                break;
+            }
+            case SDL_CODE_HIDE_NOTICE:
+                hideNotice(static_cast<int>(reinterpret_cast<intptr_t>(event.user.data1)));
+                break;
             default:
                 SDL_assert(false);
             }
@@ -2351,7 +2731,18 @@ void Session::execInternal()
         case SDL_WINDOWEVENT:
             // Early handling of some events
             switch (event.window.event) {
+            case SDL_WINDOWEVENT_MOVED:
+            case SDL_WINDOWEVENT_SIZE_CHANGED:
+                if (isMenuOpen()) {
+                    updateMenuPlace();
+                }
+                break;
             case SDL_WINDOWEVENT_FOCUS_LOST:
+                if (isMenuOpen()) {
+                    // The menu has the keyboard now, so the user is still here. Don't mute, and don't
+                    // replace the clipboard the user may be about to send.
+                    break;
+                }
                 if (m_Preferences->muteOnFocusLoss) {
                     m_AudioMuted = true;
                 }
@@ -2366,9 +2757,25 @@ void Session::execInternal()
                 if (m_Preferences->muteOnFocusLoss) {
                     m_AudioMuted = false;
                 }
+                if (isMenuOpen()) {
+                    // Changing to or from full screen, a click beside the menu or coming back from
+                    // another program gave the keyboard to the stream
+                    m_MenuWindow->activate();
+                }
+                else {
+                    m_InputHandler->notifyFocusGained();
+                }
                 break;
             case SDL_WINDOWEVENT_LEAVE:
                 m_InputHandler->notifyMouseLeave();
+                break;
+            case SDL_WINDOWEVENT_MINIMIZED:
+                if (isMenuOpen()) {
+                    // Else it would stay over the other programs. Without taking the keyboard back,
+                    // which would show the stream again: the menu's own closed event then finds it closed.
+                    m_MenuWindow->close();
+                    finishClosingMenu(false);
+                }
                 break;
             }
 
@@ -2578,9 +2985,17 @@ void Session::execInternal()
             break;
         case SDL_CONTROLLERBUTTONDOWN:
         case SDL_CONTROLLERBUTTONUP:
+        {
             presence.runCallbacks();
+
+            // The buttons that open or close the menu aren't also buttons in the menu
+            const bool menuWasOpen = isMenuOpen() && m_MenuWindow->isOpen();
             m_InputHandler->handleControllerButtonEvent(&event.cbutton);
+            if (menuWasOpen && isMenuOpen() && m_MenuWindow->isOpen()) {
+                m_MenuWindow->handleControllerButton(event.cbutton);
+            }
             break;
+        }
 #if SDL_VERSION_ATLEAST(2, 0, 14)
         case SDL_CONTROLLERSENSORUPDATE:
             m_InputHandler->handleControllerSensorEvent(&event.csensor);
@@ -2609,9 +3024,15 @@ void Session::execInternal()
             m_InputHandler->handleTouchFingerEvent(&event.tfinger);
             break;
         }
+
+        // Any of these events may have changed what the menu shows
+        updateMenuState();
     }
 
 DispatchDeferredCleanup:
+    // The stream ended, maybe with the menu open. It needs the window and the input handler to close.
+    destroyStreamMenu();
+
     destroyMicrophoneCapture();
 
     // Uncapture the mouse and hide the window immediately,

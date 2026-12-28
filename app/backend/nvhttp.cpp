@@ -714,30 +714,42 @@ NvHTTP::requestSpeedTestTicket()
 }
 
 // Artemis clipboard sync methods (Apollo servers only)
-QString
-NvHTTP::getClipboardContent()
+int
+NvHTTP::getClipboardContent(QString& content)
 {
+    content.clear();
     try {
-        QString response = openConnectionToString(m_BaseUrlHttps,
-                                                  "actions/clipboard",
-                                                  "type=text",
-                                                  REQUEST_TIMEOUT_MS,
-                                                  NvLogLevel::NVLL_VERBOSE);
-        
+        // Logged here: a refusal is expected, so it isn't a warning
+        content = openConnectionToString(m_BaseUrlHttps,
+                                         "actions/clipboard",
+                                         "type=text",
+                                         REQUEST_TIMEOUT_MS,
+                                         NvLogLevel::NVLL_NONE);
+
         qDebug() << "NvHTTP: Retrieved clipboard content from server";
-        return response;
+        return 200;
     }
     catch (const GfeHttpResponseException& e) {
-        qWarning() << "NvHTTP: Failed to get clipboard content:" << e.getStatusMessage();
-        return QString();
+        // Only a certificate mismatch: the PC did not answer
+        qWarning() << "NvHTTP: Failed to get clipboard content:" << e.toQString();
+        return 0;
     }
     catch (const QtNetworkReplyException& e) {
-        qWarning() << "NvHTTP: Network error getting clipboard:" << e.getErrorText();
-        return QString();
+        switch (e.getError()) {
+        case QNetworkReply::AuthenticationRequiredError:
+            qInfo() << "NvHTTP: The PC doesn't allow this device to copy its clipboard";
+            return 401;
+        case QNetworkReply::ContentAccessDenied:
+            qInfo() << "NvHTTP: The PC has no stream of this device to copy its clipboard to";
+            return 403;
+        default:
+            qWarning() << "NvHTTP: Network error getting clipboard:" << e.toQString();
+            return 0;
+        }
     }
 }
 
-bool
+int
 NvHTTP::sendClipboardContent(const QString& content)
 {
     try {
@@ -771,31 +783,28 @@ NvHTTP::sendClipboardContent(const QString& content)
             qWarning() << "NvHTTP: Clipboard send request timed out";
             reply->abort();
             delete reply;
-            return false;
+            return 0;
         }
 
-        // Check for network errors
-        if (reply->error() != QNetworkReply::NoError) {
-            qWarning() << "NvHTTP: Failed to send clipboard content:" << reply->errorString();
-            delete reply;
-            return false;
+        // The status, which 401 and 403 have too
+        const int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const bool failed = reply->error() != QNetworkReply::NoError;
+        if (statusCode == 401 || statusCode == 403) {
+            // A refusal is expected: not allowed, or no stream of this device
+            qInfo() << "NvHTTP: The PC refused the clipboard:" << statusCode;
+        } else if (failed || statusCode != 200) {
+            qWarning() << "NvHTTP: Failed to send clipboard content:" << statusCode << hideSecrets(reply->errorString());
+        } else {
+            qDebug() << "NvHTTP: Successfully sent clipboard content to server";
         }
-
-        // Check HTTP status code
-        int statusCode = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
         delete reply;
 
-        if (statusCode == 200) {
-            qDebug() << "NvHTTP: Successfully sent clipboard content to server";
-            return true;
-        } else {
-            qWarning() << "NvHTTP: Server returned error status:" << statusCode;
-            return false;
-        }
+        // An answer that broke off is none
+        return failed && statusCode == 200 ? 0 : statusCode;
     }
     catch (const std::exception& e) {
         qWarning() << "NvHTTP: Exception sending clipboard content:" << e.what();
-        return false;
+        return 0;
     }
 }
 

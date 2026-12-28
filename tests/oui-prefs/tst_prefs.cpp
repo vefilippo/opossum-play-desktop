@@ -22,8 +22,8 @@
 #include "settings/streamingpreferences.h"
 
 // ClipboardManager only needs these two symbols from NvHTTP; no test talks to a host.
-bool NvHTTP::sendClipboardContent(const QString&) { return false; }
-QString NvHTTP::getClipboardContent() { return QString(); }
+int NvHTTP::sendClipboardContent(const QString&) { return 0; }
+int NvHTTP::getClipboardContent(QString&) { return 0; }
 
 // Every settings file the tests touch is under here. Set by main().
 static QString s_SettingsDir;

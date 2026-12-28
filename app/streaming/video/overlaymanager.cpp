@@ -157,8 +157,8 @@ void OverlayManager::notifyOverlayUpdated(OverlayType type)
     }
 
     if (m_Overlays[type].enabled) {
-        // The _Wrapped variant is required for line breaks to work
-        SDL_Surface* surface = TTF_RenderText_Blended_Wrapped(m_Overlays[type].font,
+        // The _Wrapped variant is required for line breaks to work. UTF-8 for the translated notices.
+        SDL_Surface* surface = TTF_RenderUTF8_Blended_Wrapped(m_Overlays[type].font,
                                                               m_Overlays[type].text,
                                                               m_Overlays[type].color,
                                                               1024);

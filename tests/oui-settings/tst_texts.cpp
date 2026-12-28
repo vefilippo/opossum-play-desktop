@@ -140,7 +140,7 @@ class TestTexts : public SettingsTest
     static QList<Text> allTexts()
     {
         QList<Text> texts;
-        for (const char* folder : {"gui/kit", "gui/settings", "gui/home"}) {
+        for (const char* folder : {"gui/kit", "gui/settings", "gui/home", "gui/streammenu"}) {
             QDirIterator files(QFINDTESTDATA(QString("../../app/") + folder), {"*.qml"});
             while (files.hasNext()) {
                 files.next();
@@ -166,6 +166,11 @@ class TestTexts : public SettingsTest
         // What can go wrong in the speed test
         collect(texts, "SpeedTest", source("backend/speedtest.cpp"), "tr\\(");
         collect(texts, "SpeedTestClient", source("backend/speedtestclient.cpp"), "tr\\(");
+        // The messages over the stream on the stream menu's way. The rest of the session's texts are older.
+        const QString session = source("streaming/session.cpp");
+        collect(texts, "Session", part(session, "void Session::toggleStreamMenu", "bool Session::isMenuOpen"), "tr\\(");
+        collect(texts, "Session", part(session, "void Session::copyClipboardFromPc", "bool Session::populateDecoderProperties"), "tr\\(");
+        collect(texts, "Session", part(session, "static QString microphoneMutedText", "void Session::exec("), "tr\\(");
         // The question before the app closes; the messages of the old look come with their own task
         collect(texts, "main", part(source("gui/main.qml"), "title: qsTr(\"Quit Opossum Play?\")"), "qsTr\\(");
         return texts;
@@ -202,11 +207,14 @@ private slots:
         const QStringList same = {"OK", "Mbps", "MB", "%", "V-Sync", "HDR", "H.264", "HEVC", "AV1", "Vulkan", "OpenGL",
                                   "Stereo", "5.1", "7.1", "Hardware", "Software", "Bitrate", "Controller", "App",
                                   "720p", "1080p", "1440p", "4K", "Desktop", "Passphrase", "Renderer", "Online", "Offline", "PIN", "Menu", "UUID: ",
-                                  "Touch", "Mouse"};
+                                  "Touch", "Mouse",
+                                  // Keys, as they are written on a keyboard
+                                  "Ctrl+Alt+Shift+", "Control+Option+Shift+"};
         const QList<Text> texts = allTexts();
         QVERIFY(texts.size() > 280);
         for (const char* context : {"HomePage", "ConsoleDialogs", "ComputerModel", "PendingPairingTask", "PendingOTPPairingTask", "main",
-                                    "ServerPermissions", "QuitSegue", "PendingQuitTask", "SpeedTest", "SpeedTestClient"}) {
+                                    "ServerPermissions", "QuitSegue", "PendingQuitTask", "SpeedTest", "SpeedTestClient",
+                                    "StreamMenu", "Session"}) {
             QVERIFY2(std::any_of(texts.begin(), texts.end(), [&](const Text& text) { return text.context == context; }), context);
         }
         QStringList wrong;

@@ -358,7 +358,7 @@ private slots:
         QVERIFY(k_ColourCode.match(text).hasMatch());
 
         const QDir gui(QFileInfo(theme).dir().filePath(".."));
-        for (const char* folder : {"kit", "settings"}) {
+        for (const char* folder : {"kit", "settings", "streammenu"}) {
             // gui/settings arrives with the Settings page
             if (!gui.exists(folder)) {
                 QCOMPARE(QString(folder), QString("settings"));

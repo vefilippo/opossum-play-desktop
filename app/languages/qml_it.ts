@@ -177,7 +177,7 @@
         <translation>Associazione… Inserisci &apos;%1&apos; su %2.</translation>
     </message>
     <message>
-        <location line="+66"/>
+        <location line="+68"/>
         <source>Pairing completed successfully</source>
         <translation>Associazione completata</translation>
     </message>
@@ -216,7 +216,7 @@
 <context>
     <name>ComputerManager</name>
     <message>
-        <location filename="../backend/computermanager.cpp" line="+612"/>
+        <location filename="../backend/computermanager.cpp" line="+611"/>
         <source>The PC didn&apos;t answer. Check that it&apos;s on and connected to the network, then try again.</source>
         <translation>Il PC non ha risposto. Controlla che sia acceso e collegato alla rete, poi riprova.</translation>
     </message>
@@ -226,7 +226,7 @@
         <translation>Associazione non riuscita. Riprova.</translation>
     </message>
     <message>
-        <location line="+970"/>
+        <location line="+595"/>
         <source>Pair with a PC first, then export.</source>
         <translation>Prima associa un PC, poi esporta.</translation>
     </message>
@@ -249,7 +249,7 @@
 <context>
     <name>ComputerModel</name>
     <message>
-        <location filename="../gui/computermodel.cpp" line="+79"/>
+        <location filename="../gui/computermodel.cpp" line="+73"/>
         <source>Online</source>
         <translation>Online</translation>
     </message>
@@ -1123,7 +1123,7 @@
 <context>
     <name>NvHTTP</name>
     <message>
-        <location filename="../backend/nvhttp.cpp" line="+421"/>
+        <location filename="../backend/nvhttp.cpp" line="+449"/>
         <source>Missing audio capture device. Reinstalling GeForce Experience should resolve this error.</source>
         <translation>Dispositivo di cattura audio mancante. Installare nuovamente GeForce Experience dovrebbe risolvere il problema.</translation>
     </message>
@@ -1131,7 +1131,7 @@
 <context>
     <name>PendingOTPPairingTask</name>
     <message>
-        <location filename="../backend/computermanager.cpp" line="-744"/>
+        <location filename="../backend/computermanager.cpp" line="-492"/>
         <source>The PC didn&apos;t accept the PIN or passphrase. Get a new one-time password from Apollo and try again.</source>
         <translation>Il PC non ha accettato il PIN o la passphrase. Richiedi una nuova password monouso in Apollo e riprova.</translation>
     </message>
@@ -1149,7 +1149,7 @@
 <context>
     <name>PendingPairingTask</name>
     <message>
-        <location line="-222"/>
+        <location line="-99"/>
         <source>The PIN entered on the PC didn&apos;t match. Try again.</source>
         <translation>Il PIN inserito sul PC non corrisponde. Riprova.</translation>
     </message>
@@ -1167,7 +1167,7 @@
 <context>
     <name>PendingQuitTask</name>
     <message>
-        <location line="+550"/>
+        <location line="+161"/>
         <source>Another device started this game. Quit it there, or on the PC.</source>
         <translation>Il gioco aperto è stato avviato da un altro dispositivo. Chiudilo da lì o direttamente sul PC.</translation>
     </message>
@@ -1390,7 +1390,7 @@
 <context>
     <name>QPlatformTheme</name>
     <message>
-        <location filename="../main.cpp" line="+733"/>
+        <location filename="../main.cpp" line="+732"/>
         <source>&amp;Yes</source>
         <translation>&amp;Sì</translation>
     </message>
@@ -1413,125 +1413,6 @@
         <location line="+1"/>
         <source>Cancel</source>
         <translation>Annulla</translation>
-    </message>
-</context>
-<context>
-    <name>QuickMenu</name>
-    <message>
-        <location filename="../gui/QuickMenu.qml" line="+55"/>
-        <source>Quick Menu</source>
-        <translation>Menu rapido</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <location line="+175"/>
-        <source>Server Commands</source>
-        <translation>Comandi del server</translation>
-    </message>
-    <message>
-        <location line="-103"/>
-        <source>Close (Esc)</source>
-        <translation>Chiudi (Esc)</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>← Back</source>
-        <translation>← Indietro</translation>
-    </message>
-    <message>
-        <location line="+91"/>
-        <source>Disconnect</source>
-        <translation>Disconnetti</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Disconnect from server</source>
-        <translation>Disconnettiti dal server</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Quit</source>
-        <translation>Esci</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Quit streaming session</source>
-        <translation>Chiudi la sessione</translation>
-    </message>
-    <message>
-        <location line="+6"/>
-        <source>Access server control commands</source>
-        <translation>Apri i comandi del server</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Clipboard Upload</source>
-        <translation>Invia gli appunti</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Upload clipboard to server</source>
-        <translation>Invia i tuoi appunti al server</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Fetch Clipboard</source>
-        <translation>Prendi gli appunti</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Fetch clipboard from server</source>
-        <translation>Prendi gli appunti del server</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Toggle Performance Stats</source>
-        <translation>Statistiche</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Show/hide performance statistics</source>
-        <translation>Mostra o nascondi le statistiche</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Toggle Microphone Mute</source>
-        <translation>Microfono</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Mute/unmute your microphone on the host (Ctrl+Alt+Shift+K)</source>
-        <translation>Spegni o riaccendi il tuo microfono sul PC (Ctrl+Alt+Shift+K)</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Toggle Mouse Capture</source>
-        <translation>Cattura del mouse</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Toggle mouse capture mode</source>
-        <translation>Attiva o disattiva la cattura del mouse</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Toggle Keyboard Capture</source>
-        <translation>Cattura della tastiera</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Toggle keyboard capture mode</source>
-        <translation>Attiva o disattiva la cattura della tastiera</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Toggle Fullscreen</source>
-        <translation>Schermo intero</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <source>Toggle fullscreen mode</source>
-        <translation>Attiva o disattiva lo schermo intero</translation>
     </message>
 </context>
 <context>
@@ -1612,103 +1493,6 @@
         <location line="-1"/>
         <source>Height</source>
         <translation>Altezza</translation>
-    </message>
-</context>
-<context>
-    <name>ServerCommands</name>
-    <message>
-        <location filename="../gui/ServerCommands.qml" line="+11"/>
-        <source>Server Commands</source>
-        <translation>Comandi del server</translation>
-    </message>
-    <message>
-        <location line="+10"/>
-        <source>Execute commands on the streaming server during game sessions. Requires Apollo server with command permissions enabled.</source>
-        <translation>Esegui comandi sul server mentre giochi. Serve Apollo, con il permesso per i comandi attivo.</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Note: Commands will be available during streaming sessions when connected to Apollo servers.</source>
-        <translation>Nota: i comandi sono disponibili durante una sessione, con i server Apollo.</translation>
-    </message>
-    <message>
-        <location line="+17"/>
-        <location line="+6"/>
-        <source>Restart Server</source>
-        <translation>Riavvia il server</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>This will restart the streaming server. You will be disconnected.</source>
-        <translation>Il server si riavvia e la sessione si interrompe.</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <location line="+6"/>
-        <source>Shutdown Server</source>
-        <translation>Spegni il server</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>This will shut down the streaming server. You will be disconnected.</source>
-        <translation>Il server si spegne e la sessione si interrompe.</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <source>Suspend Server</source>
-        <translation>Sospendi il server</translation>
-    </message>
-    <message>
-        <location line="+6"/>
-        <source>Suspend Computer</source>
-        <translation>Sospendi il computer</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>This will suspend the host computer. You will be disconnected.</source>
-        <translation>Il PC va in sospensione e la sessione si interrompe.</translation>
-    </message>
-    <message>
-        <location line="+9"/>
-        <location line="+68"/>
-        <source>Custom Command</source>
-        <translation>Altro comando</translation>
-    </message>
-    <message>
-        <location line="-45"/>
-        <source>Confirm Command</source>
-        <translation>Conferma il comando</translation>
-    </message>
-    <message>
-        <location line="+25"/>
-        <source>Are you sure you want to continue?</source>
-        <translation>Vuoi continuare?</translation>
-    </message>
-    <message>
-        <location line="+29"/>
-        <source>Enter a custom command to execute on the server:</source>
-        <translation>Scrivi il comando da eseguire sul server:</translation>
-    </message>
-    <message>
-        <location line="+8"/>
-        <source>e.g., custom-script.sh</source>
-        <translation>per esempio script.sh</translation>
-    </message>
-    <message>
-        <location line="+6"/>
-        <source>Warning: Only execute commands you trust. Custom commands may have different security implications.</source>
-        <translation>Attenzione: esegui solo comandi di cui ti fidi. Un comando scritto da te può mettere a rischio la sicurezza del PC.</translation>
-    </message>
-    <message>
-        <location line="+27"/>
-        <source>Command &apos;%1&apos; executed successfully</source>
-        <translation>Comando &apos;%1&apos; eseguito</translation>
-    </message>
-    <message>
-        <location line="+3"/>
-        <location line="+6"/>
-        <source>Command &apos;%1&apos; failed: %2</source>
-        <translation>Comando &apos;%1&apos; non riuscito: %2</translation>
     </message>
 </context>
 <context>
@@ -1812,7 +1596,7 @@
 <context>
     <name>Session</name>
     <message>
-        <location filename="../streaming/session.cpp" line="+119"/>
+        <location filename="../streaming/session.cpp" line="+130"/>
         <source>No video received from host.</source>
         <translation>Nessun video ricevuto dall&apos;host.</translation>
     </message>
@@ -1857,7 +1641,7 @@
         <translation>Codice di errore: %1</translation>
     </message>
     <message>
-        <location line="+925"/>
+        <location line="+1232"/>
         <source>The version of GeForce Experience on %1 is not supported by this build of Moonlight. You must update Moonlight to stream from %1.</source>
         <translation>La versione di GeForce Experience su %1 non è supportata da questa versione di Moonlight. Aggiorna Moonlight per fare streaming da %1.</translation>
     </message>
@@ -1922,17 +1706,32 @@
         <translation>Le risoluzioni video oltre il 4K non sono supportate dal codec H.264.</translation>
     </message>
     <message>
-        <location line="+422"/>
+        <location line="+427"/>
         <source>Host returned error: %1</source>
         <translation>L&apos;host ha restituito un errore: %1</translation>
     </message>
     <message>
-        <location line="-599"/>
+        <location line="-604"/>
         <source>Using software decoding due to your selection to force H.264 without GPU support. This may cause poor streaming performance.</source>
         <translation>Decodifica software in uso per la selezione dell&apos;uso forzato di H.264 senza supporto GPU. Questo potrebbe provocare performance scadenti di streaming.</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="-630"/>
+        <source>Nothing to send</source>
+        <translation>Niente da inviare</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Too much text to send</source>
+        <translation>Troppo testo da inviare</translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>%1 is no longer on this PC</source>
+        <translation>%1 non è più su questo PC</translation>
+    </message>
+    <message>
+        <location line="+617"/>
         <source>Your host PC and client PC don&apos;t support the same video codecs. This may cause poor streaming performance.</source>
         <translation>Il tuo PC host e il PC client non supportano gli stessi codificatori video. Questo potrebbe provocare performance scadenti di streaming.</translation>
     </message>
@@ -2008,9 +1807,62 @@
         <translation>La selezione del codec e della decodifica hardware non sono compatibili. La scheda video di questo PC non supporta la decodifica per il codec scelto.</translation>
     </message>
     <message>
-        <location line="+1191"/>
+        <location line="+589"/>
+        <source>Microphone muted (Control+Option+Shift+K to unmute)</source>
+        <translation>Microfono disattivato (Control+Option+Shift+K per riattivarlo)</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>Microphone muted (Ctrl+Alt+Shift+K to unmute)</source>
+        <translation>Microfono disattivato (Ctrl+Alt+Shift+K per riattivarlo)</translation>
+    </message>
+    <message>
+        <location line="+9"/>
+        <source>Microphone is not being streamed</source>
+        <translation>Il microfono non viene trasmesso</translation>
+    </message>
+    <message>
+        <location line="+680"/>
         <source>Unable to initialize video decoder. Please check your streaming settings and try again.</source>
         <translation>Impossibile inizializzare il decoder video. Controlla le impostazioni di streaming e prova di nuovo.</translation>
+    </message>
+    <message>
+        <location line="-2377"/>
+        <source>The menu isn&apos;t available on this system</source>
+        <translation>Il menu non è disponibile su questo sistema</translation>
+    </message>
+    <message>
+        <location line="+249"/>
+        <source>Copied from the PC</source>
+        <translation>Copiato dal PC</translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>Sent to the PC</source>
+        <translation>Inviato al PC</translation>
+    </message>
+    <message>
+        <location line="-17"/>
+        <source>Nothing to copy on the PC</source>
+        <translation>Niente da copiare sul PC</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <location line="+24"/>
+        <source>This PC doesn&apos;t allow it</source>
+        <translation>Questo PC non lo consente</translation>
+    </message>
+    <message>
+        <location line="-19"/>
+        <location line="+23"/>
+        <location line="+16"/>
+        <source>Couldn&apos;t reach the PC</source>
+        <translation>Impossibile raggiungere il PC</translation>
+    </message>
+    <message>
+        <location line="-6"/>
+        <source>%1 sent to the PC</source>
+        <translation>%1 inviato al PC</translation>
     </message>
 </context>
 <context>
@@ -2319,7 +2171,7 @@
         <translation>Prova di velocità: %1</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="+26"/>
         <source>Testing %1 Mbps…</source>
         <translation>Prova a %1 Mbps…</translation>
     </message>
@@ -2339,12 +2191,12 @@
         <translation>Andata e ritorno: %1 ms · Questa connessione perde troppi dati anche a 5 Mbps: l&apos;immagine andrà a scatti.</translation>
     </message>
     <message>
-        <location line="+23"/>
+        <location line="+24"/>
         <source>Measures how much of a stream gets from %1 to this device, at 5 to 80 Mbps. It takes up to 25 seconds. Don&apos;t run it while streaming.</source>
         <translation>Misura quanti dati arrivano da %1 a questo dispositivo, da 5 a 80 Mbps. Dura al massimo 25 secondi. Non farla mentre giochi.</translation>
     </message>
     <message>
-        <location line="+52"/>
+        <location line="+54"/>
         <source>Test again</source>
         <translation>Riprova</translation>
     </message>
@@ -2440,6 +2292,212 @@
     </message>
 </context>
 <context>
+    <name>StreamMenu</name>
+    <message>
+        <location filename="../gui/streammenu/StreamMenu.qml" line="+103"/>
+        <source>On</source>
+        <comment>microphone</comment>
+        <translation>Attivo</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Muted</source>
+        <translation>Muto</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <location line="+9"/>
+        <source>Off in Settings</source>
+        <translation>Disattivato nelle Impostazioni</translation>
+    </message>
+    <message>
+        <location line="-8"/>
+        <source>Not accepted by the PC</source>
+        <translation>Non accettato dal PC</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Not allowed by this PC</source>
+        <translation>Non consentito da questo PC</translation>
+    </message>
+    <message>
+        <location line="+251"/>
+        <location line="+232"/>
+        <source>Leave session</source>
+        <translation>Esci dalla sessione</translation>
+    </message>
+    <message>
+        <location line="-222"/>
+        <location line="+223"/>
+        <source>Quit game and close</source>
+        <translation>Chiudi il gioco ed esci</translation>
+    </message>
+    <message>
+        <location line="-209"/>
+        <source>Microphone</source>
+        <translation>Microfono</translation>
+    </message>
+    <message>
+        <location line="+13"/>
+        <source>Mouse</source>
+        <translation>Mouse</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>For the desktop</source>
+        <translation>Per il desktop</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>For games</source>
+        <translation>Per i giochi</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Full screen</source>
+        <translation>Schermo intero</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>On</source>
+        <comment>full screen</comment>
+        <translation>Attivo</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Off</source>
+        <comment>full screen</comment>
+        <translation>Disattivato</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Stats</source>
+        <translation>Statistiche</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>On</source>
+        <comment>stats</comment>
+        <translation>Visibili</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Off</source>
+        <comment>stats</comment>
+        <translation>Nascoste</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Less</source>
+        <translation>Meno</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>More</source>
+        <translation>Altro</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Back to one row</source>
+        <translation>Torna a una riga</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Clipboard, PC…</source>
+        <translation>Appunti, PC…</translation>
+    </message>
+    <message>
+        <location line="+36"/>
+        <source>Clipboard</source>
+        <translation>Appunti</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Copy from the PC</source>
+        <translation>Copia dal PC</translation>
+    </message>
+    <message>
+        <location line="+14"/>
+        <source>Send mine to the PC</source>
+        <translation>Invia i miei appunti al PC</translation>
+    </message>
+    <message>
+        <location line="+16"/>
+        <source>PC commands</source>
+        <translation>Comandi del PC</translation>
+    </message>
+    <message>
+        <location line="+35"/>
+        <source>Set up in Apollo on this PC</source>
+        <translation>Si impostano in Apollo, su questo PC</translation>
+    </message>
+    <message>
+        <location line="+23"/>
+        <source>Shortcuts during the game</source>
+        <translation>Scorciatoie durante il gioco</translation>
+    </message>
+    <message>
+        <location line="+11"/>
+        <source>Control+Option+Shift+</source>
+        <translation>Control+Option+Shift+</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Ctrl+Alt+Shift+</source>
+        <translation>Ctrl+Alt+Shift+</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>Mute microphone</source>
+        <translation>Disattiva il microfono</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Paste my text</source>
+        <translation>Incolla il mio testo</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Mouse and keyboard to the PC</source>
+        <translation>Mouse e tastiera al PC</translation>
+    </message>
+    <message>
+        <location line="+39"/>
+        <source>Quit %1?</source>
+        <translation>Vuoi chiudere %1?</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Run %1 on %2?</source>
+        <translation>Vuoi eseguire %1 su %2?</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Unsaved progress is lost.</source>
+        <translation>I progressi non salvati andranno persi.</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>This PC decides what it does.</source>
+        <translation>È questo PC a decidere cosa fa.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Quit game</source>
+        <translation>Chiudi il gioco</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Run</source>
+        <translation>Esegui</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Cancel</source>
+        <translation>Annulla</translation>
+    </message>
+</context>
+<context>
     <name>StreamSegue</name>
     <message>
         <location filename="../gui/StreamSegue.qml" line="+14"/>
@@ -2491,7 +2549,7 @@
 <context>
     <name>StreamingPreferences</name>
     <message>
-        <location filename="../settings/streamingpreferences.cpp" line="+840"/>
+        <location filename="../settings/streamingpreferences.cpp" line="+849"/>
         <source>Enable microphone streaming to preview the input level.</source>
         <translation>Attiva l&apos;invio del microfono per vedere il livello.</translation>
     </message>

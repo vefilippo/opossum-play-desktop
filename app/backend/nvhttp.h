@@ -197,10 +197,12 @@ public:
     getBoxArt(int appId);
 
     // Artemis clipboard sync endpoints (Apollo servers only)
-    QString
-    getClipboardContent();
+    // Both return the HTTP status of the PC's answer (401: not allowed, 403: no stream of
+    // this client), or 0 when there is none. content gets the PC's text on 200.
+    int
+    getClipboardContent(QString& content);
 
-    bool
+    int
     sendClipboardContent(const QString& content);
 
     // One-time ticket for Apollo's built-in speed test (paired clients with View permission).

@@ -9,17 +9,18 @@ Pheme started as a fork of **[Artemis Qt](https://github.com/wjbeckett/artemis) 
 ## What Pheme adds
 
 - **A new home screen and new Settings** (0.9.0). Your PCs and their games are on one page, and mouse, keyboard and controller all work on it. The new screens carry the *Opossum Play* logo and name; the app is still Pheme. They are complete in English and Italian; in other languages some new texts are still in English. The [help page](docs/help.md) explains them.
+- **A stream menu.** `Ctrl + Alt + Shift + \` or `Select + L1 + R1 + Y` opens it over the game: microphone, mouse, full screen, stats, clipboard, PC commands, leave or quit. See [During a stream](docs/help.md#during-a-stream). Not available on Linux yet.
 - **Microphone streaming.** Your mic is captured with SDL, encoded as Opus (48 kHz mono, 20 ms frames, with in-band FEC) and sent to the host over its own stream.
 - **Encrypted mic packets.** Mic audio is encrypted with AES-GCM. This is a local protocol extension (`SS_ENC_MICROPHONE_GCM`, `0x10`), implemented in [vefilippo/moonlight-common-c](https://github.com/vefilippo/moonlight-common-c).
 - **Device picker and level meter.** In *Settings → Sound and microphone* you can choose the input device and see a live level meter, so you can check the mic works before you connect.
-- **Mute during a stream.** Press `Ctrl + Alt + Shift + K` or use the Quick Menu. While muted, Pheme sends silence instead of stopping, so the host's audio playback stays continuous and unmuting is instant.
+- **Mute during a stream.** Press `Ctrl + Alt + Shift + K` or use the stream menu. While muted, Pheme sends silence instead of stopping, so the host's audio playback stays continuous and unmuting is instant.
 - **Builds for older Macs.** A separate build runs on Intel Macs with macOS 10.13 High Sierra or later, such as a 2011 MacBook Air.
 - **Speed test.** **Test connection** in a PC's menu, or in *Settings → Picture*, measures how much of a stream gets from the host to you (loss, jitter, round trip) at 5 to 80 Mbps and recommends a bitrate. Needs [vefilippo/Apollo](https://github.com/vefilippo/Apollo/releases) v0.4.6-mic.7 or later.
 - **Credential file.** Pair one device, export a passphrase-protected file, and import it on your other devices: they connect to your hosts without a PIN. See [Setting up more devices](#setting-up-more-devices).
 
 The host must accept the microphone stream. Use [vefilippo/Apollo](https://github.com/vefilippo/Apollo), an Apollo build with mic passthrough. A standard Apollo or Sunshine host still works for video and audio, and simply ignores the mic.
 
-From Artemis Qt and Moonlight Qt, Pheme keeps: hardware decoding (H.264, HEVC, AV1), HDR, up to 7.1 surround, clipboard sync, server commands, pairing with a one-time password, the in-stream Quick Menu, fractional refresh rates, resolution scaling, virtual display control and gamepad support.
+From Artemis Qt and Moonlight Qt, Pheme keeps: hardware decoding (H.264, HEVC, AV1), HDR, up to 7.1 surround, clipboard sync, PC commands (set up in Apollo on the PC), pairing with a one-time password, fractional refresh rates, resolution scaling, virtual display control and gamepad support.
 
 ## Download
 
@@ -59,27 +60,27 @@ Importing replaces the device's own identity, so hosts it had paired on its own 
 
 ## Shortcuts
 
-All keyboard shortcuts use the `Ctrl + Alt + Shift` prefix.
+All keyboard shortcuts use the `Ctrl + Alt + Shift` prefix (Mac: `Control + Option + Shift`).
 
 | Key | Action |
 |-----|--------|
-| `\` | Toggle the Quick Menu |
+| `\` | Open the stream menu; in it, go back or close |
 | `K` | Mute/unmute the microphone |
-| `Q` | Quit stream |
-| `E` | Quit stream and exit |
+| `Q` | Leave the session |
+| `E` | Quit the game and close Pheme |
 | `S` | Toggle performance stats |
 | `X` | Toggle fullscreen |
 | `M` | Toggle mouse capture mode |
-| `Z` | Toggle input capture |
+| `Z` | Give the mouse and keyboard to the PC, or take them back |
 | `C` | Toggle cursor visibility |
-| `V` | Paste clipboard text |
+| `V` | Type your clipboard text on the PC |
 | `L` | Toggle pointer region lock |
 | `D` | Minimize window |
 
 | Gamepad | Action |
 |---------|--------|
-| `Select + L1 + R1 + Y` | Toggle the Quick Menu |
-| `Start + Select + L1 + R1` | Quit stream |
+| `Select + L1 + R1 + Y` | Open the stream menu; in it, go back or close |
+| `Start + Select + L1 + R1` | Leave the session |
 | `Select + L1 + R1 + X` | Toggle performance stats |
 | Long press `Start` | Toggle mouse emulation |
 
@@ -110,7 +111,7 @@ Pheme is the latest step in a chain of open-source projects:
 
 1. **[Moonlight Qt](https://github.com/moonlight-stream/moonlight-qt)** by the [Moonlight Team](https://github.com/moonlight-stream) provides the core: the GameStream protocol, decoding, rendering and input.
 2. **[Artemis Android](https://github.com/ClassicOldSong/moonlight-android)** by [ClassicOldSong](https://github.com/ClassicOldSong), the author of the Apollo host, added Apollo-specific features: clipboard sync, server commands, OTP pairing, virtual displays and UUID app launching.
-3. **[Artemis Qt](https://github.com/wjbeckett/artemis)** by [wjbeckett](https://github.com/wjbeckett) brought those features to desktop and added the Quick Menu, fractional refresh rates, resolution scaling and multi-platform CI. **Pheme was forked from Artemis Qt 0.6.7**, the `develop` branch at commit `afe2de7f` (31 August 2025).
+3. **[Artemis Qt](https://github.com/wjbeckett/artemis)** by [wjbeckett](https://github.com/wjbeckett) brought those features to desktop and added an in-stream menu (since replaced by Pheme's own), fractional refresh rates, resolution scaling and multi-platform CI. **Pheme was forked from Artemis Qt 0.6.7**, the `develop` branch at commit `afe2de7f` (31 August 2025).
 4. **[moonlight-qt-mic](https://github.com/logabell/moonlight-qt-mic)** by [logabell](https://github.com/logabell) supplied the original microphone capture, which was ported onto Artemis Qt.
 5. **Pheme** (this repo; first published as `vefilippo/artemis`) adds AES-GCM mic encryption, device selection, the level meter, mute, the macOS 10.13 build and Windows packaging fixes. It was renamed Pheme for version 0.7.0.
 

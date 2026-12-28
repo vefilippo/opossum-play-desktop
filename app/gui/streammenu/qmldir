@@ -1,0 +1,4 @@
+StreamMenu 1.0 StreamMenu.qml
+internal MenuButton MenuButton.qml
+internal MenuQuestion MenuQuestion.qml
+internal MenuTile MenuTile.qml

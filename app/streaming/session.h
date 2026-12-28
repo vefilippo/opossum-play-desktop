@@ -13,14 +13,14 @@
 #include "audio/renderers/renderer.h"
 #include "video/overlaymanager.h"
 
-#include "backend/quickmenumanager.h"
 #include "backend/servercommandmanager.h"
 #include "backend/clipboardmanager.h"
 
-class QuickMenuManager;
 class ServerCommandManager;
 class ClipboardManager;
 class MicrophoneCapture;
+class StreamMenuState;
+class StreamMenuWindow;
 
 class SupportedVideoFormatList : public QList<int>
 {
@@ -115,10 +115,6 @@ public:
     // NB: This may not get destroyed for a long time! Don't put any cleanup here.
     // Use Session::exec() or DeferredSessionCleanupTask instead.
     virtual ~Session() {
-        if (m_QuickMenuManager) {
-            delete m_QuickMenuManager;
-            m_QuickMenuManager = nullptr;
-        }
         if (m_ServerCommandManager) {
             delete m_ServerCommandManager;
             m_ServerCommandManager = nullptr;
@@ -154,6 +150,9 @@ public:
 
     // Thread-safe: queues a microphone mute toggle onto the session's event loop.
     void requestMicrophoneMuteToggle();
+
+    // Thread-safe: true while the stream menu is open and the game must not get input.
+    bool isMenuOpen() const;
 
 signals:
     void stageStarting(QString stage);
@@ -203,7 +202,8 @@ private:
 
     void toggleFullscreen();
 
-    void toggleQuickMenu();
+    // Opens the stream menu, or goes back one level in it. On the session's event loop.
+    void toggleStreamMenu();
 
     void notifyMouseEmulationMode(bool enabled);
 
@@ -213,6 +213,37 @@ private:
 
     // Must run on the session's event loop thread
     void toggleMicrophoneMute();
+
+    // Shows a text over the stream for 2 seconds. The mute indicator comes back after it.
+    void showNotice(const QString& text);
+
+    // On the session's event loop
+    void hideNotice(int notice);
+
+    // The stream menu's window, made ahead of time on the main thread. Not on X11 and Wayland.
+    void createStreamMenu();
+    void destroyStreamMenu();
+
+    // What the menu asks for. Called by the menu's window: everything that touches SDL or the input
+    // goes to the session's event loop.
+    void onMenuAction(const QString& action, int index);
+    void onMenuWindowClosed();
+
+    // On the session's event loop: the menu's window has gone, so the stream gets the input back
+    void finishClosingMenu(bool takeKeyboard);
+
+    // Where the menu goes: the stream window as SDL has it, and the number of those units in one of
+    // Qt's (see StreamMenuWindow::open). False while the window is minimized.
+    bool getMenuPlace(QRect& stream, qreal& scale);
+
+    // These bring the open menu up to date with the stream window and the session
+    void updateMenuPlace();
+    void updateMenuState();
+
+    // On the session's event loop, after the menu closed
+    void copyClipboardFromPc();
+    void sendClipboardToPc();
+    void sendServerCommand(int index, const QString& name);
 
     void updateOptimalWindowDisplayMode();
 
@@ -326,7 +357,10 @@ private:
     Uint32 m_DropAudioEndTime;
 
     Overlay::OverlayManager m_OverlayManager;
-    QuickMenuManager* m_QuickMenuManager;
+    StreamMenuState* m_MenuState;
+    StreamMenuWindow* m_MenuWindow;
+    std::atomic_bool m_MenuOpen; // also read by the mouse emulation timer thread
+    int m_NoticeCount; // the notice shown last, so that an older one's timer leaves it alone
     ServerCommandManager* m_ServerCommandManager;
     ClipboardManager* m_ClipboardManager;
     MicrophoneCapture* m_MicrophoneCapture;

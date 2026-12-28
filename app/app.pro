@@ -201,6 +201,9 @@ SOURCES += \
     streaming/input/mouse.cpp \
     streaming/input/reltouch.cpp \
     streaming/session.cpp \
+    streaming/menu/streammenustate.cpp \
+    streaming/menu/streammenuwindow.cpp \
+    streaming/menu/menuinput.cpp \
     streaming/audio/audio.cpp \
     streaming/audio/renderers/sdlaud.cpp \
     streaming/audio/capture/microphonecapture.cpp \
@@ -217,7 +220,6 @@ SOURCES += \
     backend/clipboardmanager.cpp \
     backend/servercommandmanager.cpp \
     backend/serverpermissions.cpp \
-    backend/quickmenumanager.cpp \
     backend/otppairingmanager.cpp \
     backend/credentialfile.cpp \
     backend/speedteststats.cpp \
@@ -251,6 +253,9 @@ HEADERS += \
     settings/streamingpreferences.h \
     streaming/input/input.h \
     streaming/session.h \
+    streaming/menu/streammenustate.h \
+    streaming/menu/streammenuwindow.h \
+    streaming/menu/menuinput.h \
     streaming/audio/renderers/renderer.h \
     streaming/audio/renderers/sdl.h \
     streaming/audio/capture/microphonecapture.h \
@@ -268,7 +273,6 @@ HEADERS += \
     backend/clipboardmanager.h \
     backend/servercommandmanager.h \
     backend/serverpermissions.h \
-    backend/quickmenumanager.h \
     backend/otppairingmanager.h \
     backend/credentialfile.h \
     backend/speedteststats.h \
@@ -440,11 +444,13 @@ macx {
         streaming/video/ffmpeg-renderers/vt_base.mm \
         streaming/video/ffmpeg-renderers/vt_avsamplelayer.mm \
         streaming/video/ffmpeg-renderers/vt_metal.mm \
-        gui/kit/macgraphics.mm
+        gui/kit/macgraphics.mm \
+        streaming/menu/macfloat.mm
 
     HEADERS += \
         streaming/video/ffmpeg-renderers/vt.h \
-        gui/kit/macgraphics.h
+        gui/kit/macgraphics.h \
+        streaming/menu/macfloat.h
 }
 soundio {
     message(libsoundio audio renderer selected)
@@ -492,6 +498,7 @@ RESOURCES += \
     qml.qrc \
     gui/kit/kit.qrc \
     gui/settings/settings.qrc \
+    gui/streammenu/streammenu.qrc \
     gui/home/home.qrc
 
 TRANSLATIONS += \

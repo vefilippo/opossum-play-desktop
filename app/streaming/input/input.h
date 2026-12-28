@@ -22,6 +22,9 @@ struct GamepadState {
     bool clickpadButtonEmulationEnabled;
     bool emulatedClickpadButtonDown;
 
+    // Gamepad buttons whose emulated mouse button is down on the host
+    int emulatedMouseButtons;
+
 #if SDL_VERSION_ATLEAST(2, 0, 14)
     uint8_t gyroReportPeriodMs;
     float lastGyroEventData[SDL_arraysize(SDL_ControllerSensorEvent::data)];
@@ -33,6 +36,8 @@ struct GamepadState {
 #endif
 
     int buttons;
+    // Buttons held when the stream menu closed, which the game gets only once pressed again
+    int heldThroughMenu;
     short lsX, lsY;
     short rsX, rsY;
     unsigned char lt, rt;
@@ -138,7 +143,24 @@ public:
 
     void notifyFocusLost();
 
+    // Releases everything held on the host, and the mouse. From then on, controller
+    // input is tracked but not sent until the menu closes.
+    void notifyMenuOpened();
+
+    // Captures the mouse again if it was captured before the menu opened, now or as
+    // soon as the stream window has the keyboard
+    void notifyMenuClosed();
+
+    void notifyFocusGained();
+
+    void toggleFullScreen() { performSpecialKeyCombo(KeyComboToggleFullScreen); }
+
+    // As the key combination does it, then the keys raised as for full screen
+    void toggleMouseMode() { performSpecialKeyCombo(KeyComboToggleMouseMode); raiseAllKeys(); }
+
     bool isCaptureActive();
+
+    bool isAbsoluteMouseMode() const { return m_AbsoluteMouseMode; }
 
     bool isSystemKeyCaptureActive();
 
@@ -165,7 +187,7 @@ private:
         KeyComboPasteText,
         KeyComboTogglePointerRegionLock,
         KeyComboQuitAndExit,
-        KeyComboToggleQuickMenu,
+        KeyComboToggleStreamMenu,
         KeyComboToggleMicrophoneMute,
         KeyComboMax
     };
@@ -174,6 +196,8 @@ private:
     findStateForGamepad(SDL_JoystickID id);
 
     void sendGamepadState(GamepadState* state);
+
+    void sendEmulatedMouseButton(GamepadState* state, int gamepadButton, bool pressed);
 
     void sendGamepadBatteryState(GamepadState* state, SDL_JoystickPowerLevel level);
 
@@ -186,6 +210,8 @@ private:
     void handleRelativeFingerEvent(SDL_TouchFingerEvent* event);
 
     void performSpecialKeyCombo(KeyCombo combo);
+
+    void captureMouseAfterMenu();
 
     static
     Uint32 longPressTimerCallback(Uint32 interval, void* param);
@@ -208,6 +234,7 @@ private:
     bool m_SwapMouseButtons;
     bool m_ReverseScrollDirection;
     bool m_SwapFaceButtons;
+    bool m_BackgroundGamepad;
 
     bool m_MouseWasInVideoRegion;
     bool m_PendingMouseButtonsAllUpOnVideoRegionLeave;
@@ -216,7 +243,9 @@ private:
 
     int m_GamepadMask;
     GamepadState m_GamepadState[MAX_GAMEPADS];
-    QSet<short> m_KeysDown;
+    QSet<QPair<short, char>> m_KeysDown; // Key code and SS_KBE flags, as sent to the host
+    int m_MouseButtonsDown; // Mask of (1 << BUTTON_*), as sent to the host
+    bool m_CaptureMouseAfterMenu; // stays set after closing until the mouse is captured
     bool m_FakeCaptureActive;
     QString m_OldIgnoreDevices;
     QString m_OldIgnoreDevicesExcept;
@@ -246,6 +275,8 @@ private:
     SDL_TimerID m_DragTimer;
     char m_DragButton;
     int m_NumFingersDown;
+    QSet<SDL_FingerID> m_FingersDown; // seen going down by the touch handlers, and not lifted yet
+    bool m_EmulatedTouchButtonDown; // the left button that absolute touch pressed on the host
 
     static const int k_ButtonMap[];
 };

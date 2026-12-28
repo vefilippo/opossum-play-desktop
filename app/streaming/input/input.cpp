@@ -15,10 +15,13 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
       m_SwapMouseButtons(prefs.swapMouseButtons),
       m_ReverseScrollDirection(prefs.reverseScrollDirection),
       m_SwapFaceButtons(prefs.swapFaceButtons),
+      m_BackgroundGamepad(prefs.backgroundGamepad),
       m_MouseWasInVideoRegion(false),
       m_PendingMouseButtonsAllUpOnVideoRegionLeave(false),
       m_PointerRegionLockActive(false),
       m_PointerRegionLockToggledByUser(false),
+      m_MouseButtonsDown(0),
+      m_CaptureMouseAfterMenu(false),
       m_FakeCaptureActive(false),
       m_CaptureSystemKeysMode(prefs.captureSysKeysMode),
       m_MouseCursorCapturedVisibilityState(SDL_DISABLE),
@@ -32,7 +35,8 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
       m_RightButtonReleaseTimer(0),
       m_DragTimer(0),
       m_DragButton(0),
-      m_NumFingersDown(0)
+      m_NumFingersDown(0),
+      m_EmulatedTouchButtonDown(false)
 {
     // System keys are always captured when running without a DE
     if (!WMUtils::isRunningDesktopEnvironment()) {
@@ -40,7 +44,7 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
     }
 
     // Allow gamepad input when the app doesn't have focus if requested
-    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, prefs.backgroundGamepad ? "1" : "0");
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, m_BackgroundGamepad ? "1" : "0");
 
 #if !SDL_VERSION_ATLEAST(2, 0, 15)
     // For older versions of SDL (2.0.14 and earlier), use SDL_HINT_GRAB_KEYBOARD
@@ -116,12 +120,12 @@ SdlInputHandler::SdlInputHandler(StreamingPreferences& prefs, int streamWidth, i
     m_SpecialKeyCombos[KeyComboQuitAndExit].scanCode = SDL_SCANCODE_E;
     m_SpecialKeyCombos[KeyComboQuitAndExit].enabled = true;
 
-    // KeyComboToggleServerCommands removed - now handled through QuickMenu
+    // KeyComboToggleServerCommands removed - now in the stream menu
 
-    m_SpecialKeyCombos[KeyComboToggleQuickMenu].keyCombo = KeyComboToggleQuickMenu;
-    m_SpecialKeyCombos[KeyComboToggleQuickMenu].keyCode = SDLK_BACKSLASH;
-    m_SpecialKeyCombos[KeyComboToggleQuickMenu].scanCode = SDL_SCANCODE_BACKSLASH;
-    m_SpecialKeyCombos[KeyComboToggleQuickMenu].enabled = true;
+    m_SpecialKeyCombos[KeyComboToggleStreamMenu].keyCombo = KeyComboToggleStreamMenu;
+    m_SpecialKeyCombos[KeyComboToggleStreamMenu].keyCode = SDLK_BACKSLASH;
+    m_SpecialKeyCombos[KeyComboToggleStreamMenu].scanCode = SDL_SCANCODE_BACKSLASH;
+    m_SpecialKeyCombos[KeyComboToggleStreamMenu].enabled = true;
 
     m_SpecialKeyCombos[KeyComboToggleMicrophoneMute].keyCombo = KeyComboToggleMicrophoneMute;
     m_SpecialKeyCombos[KeyComboToggleMicrophoneMute].keyCode = SDLK_k;
@@ -273,8 +277,8 @@ void SdlInputHandler::raiseAllKeys()
                 "Raising %d keys",
                 (int)m_KeysDown.count());
 
-    for (auto keyDown : m_KeysDown) {
-        LiSendKeyboardEvent(keyDown, KEY_ACTION_UP, 0);
+    for (const auto& keyDown : m_KeysDown) {
+        LiSendKeyboardEvent2(keyDown.first, KEY_ACTION_UP, 0, keyDown.second);
     }
 
     m_KeysDown.clear();
@@ -313,6 +317,105 @@ void SdlInputHandler::notifyFocusLost()
     // Raise all keys that are currently pressed. If we don't do this, certain keys
     // used in shortcuts that cause focus loss (such as Alt+Tab) may get stuck down.
     raiseAllKeys();
+}
+
+void SdlInputHandler::notifyMenuOpened()
+{
+    // Whether to capture the mouse again when the menu closes
+    m_CaptureMouseAfterMenu = isCaptureActive();
+
+    // The pointer is for the menu now
+    setCaptureActive(false);
+
+    // The menu window takes the keyboard from ours, and SDL drops the controller's
+    // buttons when none of its windows has it
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+
+    // These would press a mouse button on the host while the menu is open. Before the releases below,
+    // so that one firing now can't press a button after them.
+    SDL_RemoveTimer(m_LongPressTimer);
+    m_LongPressTimer = 0;
+    SDL_RemoveTimer(m_DragTimer);
+    m_DragTimer = 0;
+
+    // The menu window may get the releases of what is held now, so release it here
+    raiseAllKeys();
+
+    for (int button = BUTTON_LEFT; button <= BUTTON_X2; button++) {
+        if (m_MouseButtonsDown & (1 << button)) {
+            LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, button);
+        }
+    }
+    m_MouseButtonsDown = 0;
+
+    if (LiGetHostFeatureFlags() & LI_FF_PEN_TOUCH_EVENTS) {
+        LiSendTouchEvent(LI_TOUCH_EVENT_CANCEL_ALL, 0, 0.0f, 0.0f, 0.0f,
+                         0.0f, 0.0f, LI_ROT_UNKNOWN);
+    }
+
+    // The fingers down now stay with the menu until they are lifted, even after it closes: their
+    // motion and their lifting must not move, click or tap on the host
+    m_FingersDown.clear();
+    if (m_EmulatedTouchButtonDown) {
+        // As a finger lifted does it in absolute touch, a long press's right button too
+        LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
+        LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_RIGHT);
+        m_EmulatedTouchButtonDown = false;
+    }
+    if (m_DragButton != 0) {
+        LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, m_DragButton);
+        m_DragButton = 0;
+    }
+    SDL_zero(m_TouchDownEvent);
+    m_NumFingersDown = 0;
+
+    for (int i = 0; i < MAX_GAMEPADS; i++) {
+        GamepadState* state = &m_GamepadState[i];
+        if (state->controller == nullptr) {
+            continue;
+        }
+
+        LiSendMultiControllerEvent(state->index, m_GamepadMask,
+                                   0, 0, 0, 0, 0, 0, 0);
+
+        for (int button : { A_FLAG, B_FLAG, X_FLAG, LB_FLAG, RB_FLAG }) {
+            sendEmulatedMouseButton(state, button, false);
+        }
+
+#if SDL_VERSION_ATLEAST(2, 0, 14)
+        // The host keeps the last rotation speed it got, so stop the rotation
+        if (state->gyroReportPeriodMs) {
+            LiSendControllerMotionEvent((uint8_t)state->index, LI_MOTION_TYPE_GYRO, 0, 0, 0);
+        }
+#endif
+    }
+}
+
+void SdlInputHandler::notifyMenuClosed()
+{
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, m_BackgroundGamepad ? "1" : "0");
+
+    // The buttons held now, the menu's combo maybe, were for the menu: the game gets them once they
+    // are let go and pressed again. The triggers and sticks go to the game as they are.
+    for (int i = 0; i < MAX_GAMEPADS; i++) {
+        m_GamepadState[i].heldThroughMenu = m_GamepadState[i].buttons;
+    }
+
+    captureMouseAfterMenu();
+}
+
+void SdlInputHandler::notifyFocusGained()
+{
+    captureMouseAfterMenu();
+}
+
+void SdlInputHandler::captureMouseAfterMenu()
+{
+    // The system may give our window the keyboard only later. The mouse can't be
+    // captured before that.
+    if (m_CaptureMouseAfterMenu && SDL_GetKeyboardFocus() == m_Window) {
+        setCaptureActive(true);
+    }
 }
 
 bool SdlInputHandler::isCaptureActive()
@@ -381,7 +484,14 @@ bool SdlInputHandler::isSystemKeyCaptureActive()
 
 void SdlInputHandler::setCaptureActive(bool active)
 {
+    if (active && Session::get()->isMenuOpen()) {
+        // Leave the mouse to the menu. notifyMenuClosed() captures it again.
+        return;
+    }
+
     if (active) {
+        m_CaptureMouseAfterMenu = false;
+
         // If we're in relative mode, try to activate SDL's relative mouse mode
         if (m_AbsoluteMouseMode || SDL_SetRelativeMouseMode(SDL_TRUE) < 0) {
             // Relative mouse mode didn't work or was disabled, so we'll just hide the cursor
@@ -450,10 +560,23 @@ void SdlInputHandler::handleTouchFingerEvent(SDL_TouchFingerEvent* event)
     return;
 #endif
 
+    // Only a finger seen going down: one held from before the menu opened, or put down while it was
+    // open, moves and lifts with nothing sent to the host
+    if (event->type == SDL_FINGERDOWN) {
+        m_FingersDown.insert(event->fingerId);
+    }
+    else if (!m_FingersDown.contains(event->fingerId)) {
+        return;
+    }
+
     if (m_AbsoluteTouchMode) {
         handleAbsoluteFingerEvent(event);
     }
     else {
         handleRelativeFingerEvent(event);
+    }
+
+    if (event->type == SDL_FINGERUP) {
+        m_FingersDown.remove(event->fingerId);
     }
 }

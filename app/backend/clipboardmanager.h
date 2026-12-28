@@ -42,6 +42,10 @@ class ClipboardManager : public QObject
     QML_ELEMENT
 
 public:
+    // What became of a clipboard action the user asked for
+    enum Result { Done, Empty, NotAllowed, NotStreaming, Failed, TooLarge };
+    Q_ENUM(Result)
+
     explicit ClipboardManager(QObject *parent = nullptr);
     ~ClipboardManager();
     
@@ -69,6 +73,14 @@ public:
     // Manual sync operations (matches Android API)
     Q_INVOKABLE bool sendClipboard(bool force = false);
     Q_INVOKABLE bool getClipboard();
+
+    // The same, asked for by the user: sends even the text sent last, and says what happened
+    Result sendClipboardNow();
+    Result getClipboardNow();
+
+    // What the PC lets this client do
+    bool canCopyFromPc() const;
+    bool canSendToPc() const;
 
     // Smart sync control (matches Android settings)
     Q_INVOKABLE void enableSmartSync(bool enabled);
@@ -128,8 +140,11 @@ private:
     QString generateContentHash(const QString &content);
     
     // HTTP operations (matches Android NvHTTP methods)
-    bool sendClipboardToServer(const QString &content);
-    QString getClipboardFromServer();
+    // feedback: showToast() and clipboardSyncFailed(), for the automatic sync. The stream menu's
+    // "Now" calls show their own messages instead.
+    Result sendClipboardToServer(const QString &content, bool feedback);
+    Result getClipboardFromServer(QString &content, bool feedback);
+    static Result resultOf(int httpStatus);
 
 private:
     static constexpr int DEFAULT_MAX_SIZE = 1048576; // 1MB (matches Android)

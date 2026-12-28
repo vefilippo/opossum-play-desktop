@@ -1,6 +1,7 @@
 #include "clipboardmanager.h"
 #include "nvcomputer.h"
 #include "nvhttp.h"
+#include "serverpermissions.h"
 #include "settings/artemissettings.h"
 #include <QGuiApplication>
 #include <QMimeData>
@@ -148,7 +149,31 @@ bool ClipboardManager::sendClipboard(bool force)
         return false;
     }
 
-    return sendClipboardToServer(clipboardText);
+    return sendClipboardToServer(clipboardText, true) == Done;
+}
+
+ClipboardManager::Result ClipboardManager::sendClipboardNow()
+{
+    if (!m_http || !m_computer) {
+        return NotStreaming;
+    }
+
+    if (m_syncInProgress) {
+        return Failed;
+    }
+
+    const QMimeData *mimeData = m_clipboard->mimeData();
+    if (!mimeData || mimeData->text().isEmpty()) {
+        return Empty;
+    }
+
+    // Larger than this device sends: the menu says so, rather than the PC out of reach
+    if (mimeData->text().size() > m_maxClipboardSize) {
+        return TooLarge;
+    }
+
+    const QString clipboardText = getClipboardContent(true);
+    return clipboardText.isNull() ? Failed : sendClipboardToServer(clipboardText, false);
 }
 
 bool ClipboardManager::getClipboard()
@@ -169,13 +194,62 @@ bool ClipboardManager::getClipboard()
         return false;
     }
 
-    QString clipboardContent = getClipboardFromServer();
-    if (!clipboardContent.isNull()) {
-        setClipboardContent(clipboardContent);
-        return true;
+    QString content;
+    const Result result = getClipboardFromServer(content, true);
+    if (result == Done) {
+        setClipboardContent(content);
+    }
+    return result == Done;
+}
+
+ClipboardManager::Result ClipboardManager::getClipboardNow()
+{
+    if (!m_http || !m_computer) {
+        return NotStreaming;
     }
 
-    return false;
+    if (m_syncInProgress) {
+        return Failed;
+    }
+
+    QString content;
+    const Result result = getClipboardFromServer(content, false);
+    if (result == Done) {
+        setClipboardContent(content);
+    }
+    return result;
+}
+
+bool ClipboardManager::canCopyFromPc() const
+{
+    if (!m_computer) {
+        return false;
+    }
+    QReadLocker lock(&m_computer->lock);
+    return m_computer->serverPermissions & ServerPermissions::CLIPBOARD_READ;
+}
+
+bool ClipboardManager::canSendToPc() const
+{
+    if (!m_computer) {
+        return false;
+    }
+    QReadLocker lock(&m_computer->lock);
+    return m_computer->serverPermissions & ServerPermissions::CLIPBOARD_SET;
+}
+
+ClipboardManager::Result ClipboardManager::resultOf(int httpStatus)
+{
+    switch (httpStatus) {
+    case 200:
+        return Done;
+    case 401:
+        return NotAllowed;
+    case 403:
+        return NotStreaming;
+    default:
+        return Failed;
+    }
 }
 
 void ClipboardManager::enableSmartSync(bool enabled)
@@ -372,65 +446,71 @@ QString ClipboardManager::generateContentHash(const QString &content)
     return hash.result().toHex();
 }
 
-bool ClipboardManager::sendClipboardToServer(const QString &content)
+ClipboardManager::Result ClipboardManager::sendClipboardToServer(const QString &content, bool feedback)
 {
     if (!m_http || content.isEmpty()) {
-        return false;
+        return Failed;
     }
 
     emit clipboardSyncStarted();
     m_syncInProgress = true;
 
     // Use the new NvHTTP clipboard method
-    bool success = m_http->sendClipboardContent(content);
+    const Result result = resultOf(m_http->sendClipboardContent(content));
     
     m_syncInProgress = false;
     
-    if (success) {
+    if (result == Done) {
         markAsOwnContent(content);
         emit clipboardSyncCompleted();
         
-        if (m_showToast) {
+        if (feedback && m_showToast) {
             emit showToast("Clipboard uploaded to server");
         }
         
         qDebug() << "ClipboardManager: Successfully sent clipboard to server";
-        return true;
+        return result;
     } else {
-        emit clipboardSyncFailed("Failed to send clipboard to server");
-        qWarning() << "ClipboardManager: Failed to send clipboard to server";
-        return false;
+        if (feedback) {
+            emit clipboardSyncFailed("Failed to send clipboard to server");
+        }
+        qInfo() << "ClipboardManager: Failed to send clipboard to server";
+        return result;
     }
 }
 
-QString ClipboardManager::getClipboardFromServer()
+ClipboardManager::Result ClipboardManager::getClipboardFromServer(QString &content, bool feedback)
 {
     if (!m_http) {
-        return QString();
+        return Failed;
     }
 
     emit clipboardSyncStarted();
     m_syncInProgress = true;
 
     // Use the new NvHTTP clipboard method
-    QString content = m_http->getClipboardContent();
-    
+    Result result = resultOf(m_http->getClipboardContent(content));
+    if (result == Done && content.isEmpty()) {
+        result = Empty;
+    }
+
     m_syncInProgress = false;
-    
-    if (!content.isEmpty()) {
+
+    if (result == Done) {
         emit clipboardSyncCompleted();
-        
-        if (m_showToast) {
+
+        if (feedback && m_showToast) {
             emit showToast("Clipboard downloaded from server");
         }
-        
+
         qDebug() << "ClipboardManager: Successfully received clipboard from server";
-        return content;
     } else {
-        emit clipboardSyncFailed("Failed to get clipboard from server");
-        qWarning() << "ClipboardManager: Failed to get clipboard from server";
-        return QString();
+        if (feedback) {
+            emit clipboardSyncFailed("Failed to get clipboard from server");
+        }
+        qInfo() << "ClipboardManager: Failed to get clipboard from server";
     }
+    return result;
 }
 
 // Property setters

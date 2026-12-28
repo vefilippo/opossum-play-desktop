@@ -54,8 +54,7 @@
 #include "settings/streamingpreferences.h"
 #include "gui/sdlgamepadkeynavigation.h"
 #include "backend/clipboardmanager.h"
-#include "backend/servercommandmanager.h"
-#include "backend/quickmenumanager.h"
+#include "streaming/menu/streammenustate.h"
 #include "gui/kit/appfonts.h"
 #if defined(Q_OS_DARWIN) && QT_VERSION < QT_VERSION_CHECK(6, 0, 0)
 #include "gui/kit/macgraphics.h"
@@ -820,16 +819,9 @@ int main(int argc, char *argv[])
     qmlRegisterSingletonType<ClipboardManager>("ClipboardManager", 1, 0,
                                                "ClipboardManager",
                                                &ClipboardManager::create);
-    qmlRegisterSingletonType<ServerCommandManager>("ServerCommandManager", 1, 0,
-                                                   "ServerCommandManager",
-                                                   [](QQmlEngine*, QJSEngine*) -> QObject* {
-                                                       return new ServerCommandManager();
-                                                   });
-    qmlRegisterSingletonType<QuickMenuManager>("QuickMenuManager", 1, 0,
-                                               "QuickMenuManager",
-                                               [](QQmlEngine*, QJSEngine*) -> QObject* {
-                                                   return new QuickMenuManager();
-                                               });
+    // For the enums in StreamMenu.qml. The session makes the object and gives it to the menu.
+    qmlRegisterUncreatableType<StreamMenuState>("StreamMenuState", 1, 0, "StreamMenuState",
+                                                "Made by the session");
 
     // Create the identity manager on the main thread
     IdentityManager::get();

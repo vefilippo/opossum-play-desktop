@@ -1,4 +1,5 @@
 #include "streaming/session.h"
+#include "streaming/menu/menuinput.h"
 
 #include <Limelight.h>
 #include "SDL_compat.h"
@@ -55,10 +56,16 @@ void SdlInputHandler::sendGamepadState(GamepadState* state)
 {
     SDL_assert(m_GamepadMask == 0x1 || m_MultiController);
 
+    // The menu has the controller while it's open. The state is still tracked
+    // by our callers, so the first event after it closes sends the current state.
+    if (Session::get()->isMenuOpen()) {
+        return;
+    }
+
     // Handle Select+PS as the clickpad button on PS4/5 controllers without a clickpad mapping
-    int buttons = state->buttons;
+    int buttons = buttonsForGame(state->buttons, state->heldThroughMenu);
     if (state->clickpadButtonEmulationEnabled) {
-        if (state->buttons == (BACK_FLAG | SPECIAL_FLAG)) {
+        if (buttons == (BACK_FLAG | SPECIAL_FLAG)) {
             buttons = MISC_FLAG;
             state->emulatedClickpadButtonDown = true;
         }
@@ -79,7 +86,7 @@ void SdlInputHandler::sendGamepadState(GamepadState* state)
     if (!m_MultiController) {
         for (int i = 0; i < MAX_GAMEPADS; i++) {
             if (m_GamepadState[i].index == state->index) {
-                buttons |= m_GamepadState[i].buttons;
+                buttons |= buttonsForGame(m_GamepadState[i].buttons, m_GamepadState[i].heldThroughMenu);
                 if (lt < m_GamepadState[i].lt) {
                     lt = m_GamepadState[i].lt;
                 }
@@ -110,6 +117,45 @@ void SdlInputHandler::sendGamepadState(GamepadState* state)
                                lsY,
                                rsX,
                                rsY);
+}
+
+void SdlInputHandler::sendEmulatedMouseButton(GamepadState* state, int gamepadButton, bool pressed)
+{
+    int mouseButton;
+
+    switch (gamepadButton) {
+    case A_FLAG:
+        mouseButton = BUTTON_LEFT;
+        break;
+    case B_FLAG:
+        mouseButton = BUTTON_RIGHT;
+        break;
+    case X_FLAG:
+        mouseButton = BUTTON_MIDDLE;
+        break;
+    case LB_FLAG:
+        mouseButton = BUTTON_X1;
+        break;
+    case RB_FLAG:
+        mouseButton = BUTTON_X2;
+        break;
+    default:
+        return;
+    }
+
+    if (pressed) {
+        state->emulatedMouseButtons |= gamepadButton;
+    }
+    else if (state->emulatedMouseButtons & gamepadButton) {
+        state->emulatedMouseButtons &= ~gamepadButton;
+    }
+    else {
+        // The host never got the press, or it was already released when the
+        // menu opened. A release on its own can act as a click on the host.
+        return;
+    }
+
+    LiSendMouseButtonEvent(pressed ? BUTTON_ACTION_PRESS : BUTTON_ACTION_RELEASE, mouseButton);
 }
 
 void SdlInputHandler::sendGamepadBatteryState(GamepadState* state, SDL_JoystickPowerLevel level)
@@ -156,6 +202,11 @@ void SdlInputHandler::sendGamepadBatteryState(GamepadState* state, SDL_JoystickP
 Uint32 SdlInputHandler::mouseEmulationTimerCallback(Uint32 interval, void *param)
 {
     auto gamepad = reinterpret_cast<GamepadState*>(param);
+
+    // NB: This runs on SDL's timer thread
+    if (Session::get()->isMenuOpen()) {
+        return interval;
+    }
 
     int rawX;
     int rawY;
@@ -289,23 +340,10 @@ void SdlInputHandler::handleControllerButtonEvent(SDL_ControllerButtonEvent* eve
         if (event->button == SDL_CONTROLLER_BUTTON_START) {
             state->lastStartDownTime = SDL_GetTicks();
         }
-        else if (state->mouseEmulationTimer != 0) {
-            if (event->button == SDL_CONTROLLER_BUTTON_A) {
-                LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_LEFT);
-            }
-            else if (event->button == SDL_CONTROLLER_BUTTON_B) {
-                LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_RIGHT);
-            }
-            else if (event->button == SDL_CONTROLLER_BUTTON_X) {
-                LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_MIDDLE);
-            }
-            else if (event->button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER) {
-                LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_X1);
-            }
-            else if (event->button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) {
-                LiSendMouseButtonEvent(BUTTON_ACTION_PRESS, BUTTON_X2);
-            }
-            else if (event->button == SDL_CONTROLLER_BUTTON_DPAD_UP) {
+        else if (state->mouseEmulationTimer != 0 && !Session::get()->isMenuOpen()) {
+            sendEmulatedMouseButton(state, k_ButtonMap[event->button], true);
+
+            if (event->button == SDL_CONTROLLER_BUTTON_DPAD_UP) {
                 LiSendScrollEvent(1);
             }
             else if (event->button == SDL_CONTROLLER_BUTTON_DPAD_DOWN) {
@@ -345,21 +383,7 @@ void SdlInputHandler::handleControllerButtonEvent(SDL_ControllerButtonEvent* eve
             }
         }
         else if (state->mouseEmulationTimer != 0) {
-            if (event->button == SDL_CONTROLLER_BUTTON_A) {
-                LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_LEFT);
-            }
-            else if (event->button == SDL_CONTROLLER_BUTTON_B) {
-                LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_RIGHT);
-            }
-            else if (event->button == SDL_CONTROLLER_BUTTON_X) {
-                LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_MIDDLE);
-            }
-            else if (event->button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER) {
-                LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_X1);
-            }
-            else if (event->button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) {
-                LiSendMouseButtonEvent(BUTTON_ACTION_RELEASE, BUTTON_X2);
-            }
+            sendEmulatedMouseButton(state, k_ButtonMap[event->button], false);
         }
     }
 
@@ -395,13 +419,13 @@ void SdlInputHandler::handleControllerButtonEvent(SDL_ControllerButtonEvent* eve
         return;
     }
 
-    // Handle Select+L1+R1+Y as a gamepad quick menu combo
+    // Handle Select+L1+R1+Y as the stream menu combo
     if (state->buttons == (BACK_FLAG | LB_FLAG | RB_FLAG | Y_FLAG)) {
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
-                    "Detected quick menu toggle gamepad combo");
+                    "Detected stream menu gamepad combo");
 
         // Toggle the quick menu
-        Session::get()->toggleQuickMenu();
+        Session::get()->toggleStreamMenu();
 
         // Clear buttons down on this gamepad
         LiSendMultiControllerEvent(state->index, m_GamepadMask,

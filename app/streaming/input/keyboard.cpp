@@ -31,8 +31,18 @@ void SdlInputHandler::performSpecialKeyCombo(KeyCombo combo)
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
                     "Detected mouse capture toggle combo");
 
-        // Stop handling future input
-        setCaptureActive(!isCaptureActive());
+        if (Session::get()->isMenuOpen()) {
+            // The mouse belongs to the menu, so change what happens when it closes
+            m_CaptureMouseAfterMenu = !m_CaptureMouseAfterMenu;
+            setCaptureActive(false);
+        }
+        else {
+            // Stop handling future input
+            setCaptureActive(!isCaptureActive());
+
+            // Don't capture the mouse later because of a menu that was closed before
+            m_CaptureMouseAfterMenu = false;
+        }
 
         // Force raise all keys to ensure they aren't stuck,
         // since we won't get their key up events.
@@ -94,6 +104,11 @@ void SdlInputHandler::performSpecialKeyCombo(KeyCombo combo)
 
     case KeyComboPasteText:
     {
+        if (Session::get()->isMenuOpen()) {
+            // The game must not get text while the menu is open
+            break;
+        }
+
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
                     "Detected type clipboard text combo");
 
@@ -153,14 +168,14 @@ void SdlInputHandler::performSpecialKeyCombo(KeyCombo combo)
         SDL_PushEvent(&quitExitEvent);
         break;
 
-    // KeyComboToggleServerCommands removed - now handled through QuickMenu
+    // KeyComboToggleServerCommands removed - now in the stream menu
 
-    case KeyComboToggleQuickMenu:
-        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "Detected quick menu toggle combo");
+    case KeyComboToggleStreamMenu:
+        SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION, "Detected stream menu combo");
         
-        // Access the QuickMenuManager through the Session
+        // Opens the stream menu, or goes back one level in it
         if (Session::get()) {
-            Session::get()->toggleQuickMenu();
+            Session::get()->toggleStreamMenu();
         }
         break;
 
@@ -219,6 +234,12 @@ void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
                 return;
             }
         }
+    }
+
+    // The menu has the keyboard while it's open. Return before the key is tracked
+    // as down, since the host never sees the press.
+    if (event->state == SDL_PRESSED && Session::get()->isMenuOpen()) {
+        return;
     }
 
     // Set modifier flags
@@ -469,17 +490,20 @@ void SdlInputHandler::handleKeyEvent(SDL_KeyboardEvent* event)
         }
     }
 
+    const char flags = shouldNotConvertToScanCodeOnServer ? SS_KBE_FLAG_NON_NORMALIZED : 0;
+
     // Track the key state so we always know which keys are down
     if (event->state == SDL_PRESSED) {
-        m_KeysDown.insert(keyCode);
+        m_KeysDown.insert(qMakePair(keyCode, flags));
     }
-    else {
-        m_KeysDown.remove(keyCode);
+    else if (!m_KeysDown.remove(qMakePair(keyCode, flags))) {
+        // The host never got the press, or we already raised this key
+        return;
     }
 
     LiSendKeyboardEvent2(0x8000 | keyCode,
                         event->state == SDL_PRESSED ?
                             KEY_ACTION_DOWN : KEY_ACTION_UP,
                         modifiers,
-                        shouldNotConvertToScanCodeOnServer ? SS_KBE_FLAG_NON_NORMALIZED : 0);
+                        flags);
 }
