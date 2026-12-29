@@ -6,6 +6,9 @@
 
 // For the tests of the app's own window: the real main.qml with false PCs, games, streams and updates.
 // That window shows itself, so these programs run without any screen, and draw in software.
+// Qt 5 can't grab a window then. Both runs of Qt 6 draw the same, so only one of them saves pictures: at
+// the same time they would write the same files.
+static const bool s_SavesPictures = QT_VERSION_MAJOR >= 6 && qgetenv("QT_QUICK_BACKEND") == "software";
 static const bool s_NoScreen = qputenv("QT_QPA_PLATFORM", "offscreen") && qputenv("QT_QUICK_BACKEND", "software")
                                && qputenv("QT_QUICK_CONTROLS_STYLE", "Material");
 
@@ -25,13 +28,15 @@ signals:
 
 // What these tests let go wrong; the pages write it to the log
 static const char* const s_Error = "It went wrong";
+static const char* const s_Warnings[] = {"It may be slow", "It may be silent"};
 
 // Qt looks for fonts where there are none when it runs without a screen; the app's own are loaded
 static QtMessageHandler s_NextHandler;
 
 static void dropKnownNoise(QtMsgType type, const QMessageLogContext& context, const QString& text)
 {
-    if (!text.startsWith("QFontDatabase: Cannot find font directory") && text != s_Error) {
+    if (!text.startsWith("QFontDatabase: Cannot find font directory") && text != s_Error
+        && text != s_Warnings[0] && text != s_Warnings[1]) {
         s_NextHandler(type, context, text);
     }
 }
@@ -72,6 +77,13 @@ protected:
     {
         QTRY_VERIFY(!evaluate(stage, "stackView.busy").toBool());
         stage.settle();
+    }
+
+    static void savePicture(Stage& stage, const QString& name)
+    {
+        if (s_SavesPictures) {
+            stage.savePicture(name);
+        }
     }
 
     static void press(Stage& stage, int key)

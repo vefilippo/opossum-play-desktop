@@ -20,7 +20,7 @@ AutoUpdateChecker::AutoUpdateChecker(QObject *parent) :
             this, &AutoUpdateChecker::handleUpdateCheckRequestFinished);
 
     QString currentVersion(VERSION_STR);
-    qDebug() << "Current Artemis version:" << currentVersion;
+    qDebug() << "Current version:" << currentVersion;
     parseStringToVersionQuad(currentVersion, m_CurrentVersionQuad);
 
     // Should at least have a 1.0-style version number
@@ -153,7 +153,7 @@ void AutoUpdateChecker::handleUpdateCheckRequestFinished(QNetworkReply* reply)
             return;
         }
 
-        qDebug() << "Latest version of Artemis from GitHub (including prereleases):" << version;
+        qDebug() << "Latest version from GitHub (including prereleases):" << version;
 
         QVector<int> latestVersionQuad;
         parseStringToVersionQuad(version, latestVersionQuad);

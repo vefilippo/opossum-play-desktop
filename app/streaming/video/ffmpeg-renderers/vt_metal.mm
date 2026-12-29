@@ -595,16 +595,14 @@ public:
 
             if (overlayTexture) {
                 SDL_FRect renderRect = {};
-                if (i == Overlay::OverlayStatusUpdate) {
-                    // Bottom Left
-                    renderRect.x = 0;
-                    renderRect.y = 0;
-                }
-                else if (i == Overlay::OverlayDebug) {
-                    // Top left
-                    renderRect.x = 0;
-                    renderRect.y = m_LastDrawableHeight - overlayTexture.height;
-                }
+                const SDL_Point position = Overlay::OverlayManager::getOverlayPosition((Overlay::OverlayType)i,
+                                                                                       (int)overlayTexture.width,
+                                                                                       (int)overlayTexture.height,
+                                                                                       m_LastDrawableWidth,
+                                                                                       m_LastDrawableHeight);
+                renderRect.x = position.x;
+                // From the bottom here
+                renderRect.y = m_LastDrawableHeight - position.y - (int)overlayTexture.height;
 
                 renderRect.w = overlayTexture.width;
                 renderRect.h = overlayTexture.height;

@@ -48,7 +48,7 @@ public:
           m_VsyncMutex(nullptr),
           m_VsyncPassed(nullptr)
     {
-        SDL_zero(m_OverlayTextFields);
+        SDL_zero(m_OverlayViews);
         for (int i = 0; i < Overlay::OverlayMax; i++) {
             m_OverlayUpdateBlocks[i] = dispatch_block_create(DISPATCH_BLOCK_DETACHED, ^{
                 updateOverlayOnMainThread((Overlay::OverlayType)i);
@@ -99,9 +99,9 @@ public:
         }
 
         for (int i = 0; i < Overlay::OverlayMax; i++) {
-            if (m_OverlayTextFields[i] != nullptr) {
-                [m_OverlayTextFields[i] removeFromSuperview];
-                [m_OverlayTextFields[i] release];
+            if (m_OverlayViews[i] != nullptr) {
+                [m_OverlayViews[i] removeFromSuperview];
+                [m_OverlayViews[i] release];
             }
         }
 
@@ -487,37 +487,55 @@ public:
 
     void updateOverlayOnMainThread(Overlay::OverlayType type)
     { @autoreleasepool {
-        // Lazy initialization for the overlay
-        if (m_OverlayTextFields[type] == nullptr) {
-            m_OverlayTextFields[type] = [[NSTextField alloc] initWithFrame:m_StreamView.bounds];
-            [m_OverlayTextFields[type] setBezeled:NO];
-            [m_OverlayTextFields[type] setDrawsBackground:NO];
-            [m_OverlayTextFields[type] setEditable:NO];
-            [m_OverlayTextFields[type] setSelectable:NO];
-
-            switch (type) {
-            case Overlay::OverlayDebug:
-                [m_OverlayTextFields[type] setAlignment:NSTextAlignmentLeft];
-                break;
-            case Overlay::OverlayStatusUpdate:
-                [m_OverlayTextFields[type] setAlignment:NSTextAlignmentRight];
-                break;
-            default:
-                break;
-            }
-
-            SDL_Color color = Session::get()->getOverlayManager().getOverlayColor(type);
-            [m_OverlayTextFields[type] setTextColor:[NSColor colorWithSRGBRed:color.r / 255.0 green:color.g / 255.0 blue:color.b / 255.0 alpha:color.a / 255.0]];
-            [m_OverlayTextFields[type] setFont:[NSFont messageFontOfSize:Session::get()->getOverlayManager().getOverlayFontSize(type)]];
-
-            [m_StreamView addSubview: m_OverlayTextFields[type]];
+        if (!Session::get()->getOverlayManager().isOverlayEnabled(type)) {
+            [m_OverlayViews[type] setHidden:YES];
+            return;
         }
 
-        // Update text contents
-        [m_OverlayTextFields[type] setStringValue: [NSString stringWithUTF8String:Session::get()->getOverlayManager().getOverlayText(type)]];
+        // The same picture of the text that the other renderers draw
+        SDL_Surface* newSurface = Session::get()->getOverlayManager().getUpdatedOverlaySurface(type);
+        if (newSurface == nullptr) {
+            // An earlier call showed it already
+            return;
+        }
 
-        // Unhide if it's enabled
-        [m_OverlayTextFields[type] setHidden: !Session::get()->getOverlayManager().isOverlayEnabled(type)];
+        // SDL's ARGB8888 has the bytes B, G, R, A here. Without premultiplied alpha, only CGImage takes it.
+        SDL_assert(newSurface->format->format == SDL_PIXELFORMAT_ARGB8888);
+        CFDataRef data = CFDataCreate(kCFAllocatorDefault, (const UInt8*)newSurface->pixels, (CFIndex)newSurface->pitch * newSurface->h);
+        CGDataProviderRef provider = CGDataProviderCreateWithCFData(data);
+        CGColorSpaceRef colorSpace = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+        CGImageRef picture = CGImageCreate(newSurface->w, newSurface->h, 8, 32, newSurface->pitch, colorSpace,
+                                           (CGBitmapInfo)kCGImageAlphaFirst | kCGBitmapByteOrder32Little,
+                                           provider, nullptr, false, kCGRenderingIntentDefault);
+        const int width = newSurface->w;
+        const int height = newSurface->h;
+        CGColorSpaceRelease(colorSpace);
+        CGDataProviderRelease(provider);
+        CFRelease(data);
+        SDL_FreeSurface(newSurface);
+        if (picture == nullptr) {
+            SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "CGImageCreate() failed for an overlay");
+            return;
+        }
+
+        // Lazy initialization for the overlay
+        if (m_OverlayViews[type] == nullptr) {
+            m_OverlayViews[type] = [[NSImageView alloc] initWithFrame:NSZeroRect];
+            [m_OverlayViews[type] setImageScaling:NSImageScaleNone];
+            [m_StreamView addSubview: m_OverlayViews[type]];
+        }
+
+        NSImage* image = [[NSImage alloc] initWithCGImage:picture size:NSMakeSize(width, height)];
+        [m_OverlayViews[type] setImage:image];
+        [image release];
+        CGImageRelease(picture);
+
+        const NSSize display = m_StreamView.bounds.size;
+        const SDL_Point position = Overlay::OverlayManager::getOverlayPosition(type, width, height,
+                                                                               (int)display.width, (int)display.height);
+        // From the bottom here
+        [m_OverlayViews[type] setFrame:NSMakeRect(position.x, display.height - position.y - height, width, height)];
+        [m_OverlayViews[type] setHidden:NO];
     }}
 
     virtual void notifyOverlayUpdated(Overlay::OverlayType type) override
@@ -577,7 +595,7 @@ private:
     CFDataRef m_MasteringDisplayColorVolume;
     NSView* m_StreamView;
     dispatch_block_t m_OverlayUpdateBlocks[Overlay::OverlayMax];
-    NSTextField* m_OverlayTextFields[Overlay::OverlayMax];
+    NSImageView* m_OverlayViews[Overlay::OverlayMax];
     CVDisplayLinkRef m_DisplayLink;
     int m_LastColorSpace;
     CGColorSpaceRef m_ColorSpace;

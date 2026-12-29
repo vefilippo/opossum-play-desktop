@@ -1,28 +1,28 @@
-# Artemis Build System Guide
+# Opossum Play Build System Guide
 
 ## Overview
 
-The Artemis build system produces comprehensive, production-ready installers for all major platforms, including universal binaries that support multiple architectures without installation complexity.
+The build system produces comprehensive, production-ready installers for all major platforms, including universal binaries that support multiple architectures without installation complexity.
 
 ## Build Artifacts
 
 ### Windows
-- **Universal Installer** (`artemis-windows-universal-installer-{version}.exe`)
+- **Universal Installer** (`opossum-play-windows-universal-installer-{version}.exe`)
   - Single installer supporting both x64 and ARM64
   - Automatic architecture detection
   - Includes Visual C++ 2022 Redistributables for both architectures
   - Uses WiX Toolset v5 bundle technology
 
 - **Individual Installers**
-  - `artemis-windows-installer-{version}.msi` (x64)
-  - `artemis-windows-arm64-installer-{version}.msi` (ARM64)
+  - `opossum-play-windows-installer-{version}.msi` (x64)
+  - `opossum-play-windows-arm64-installer-{version}.msi` (ARM64)
   
 - **Portable Packages**  
-  - `artemis-windows-portable-{version}.zip` (x64)
-  - `artemis-windows-arm64-portable-{version}.zip` (ARM64)
+  - `opossum-play-windows-portable-{version}.zip` (x64)
+  - `opossum-play-windows-arm64-portable-{version}.zip` (ARM64)
 
 ### macOS
-- **Universal DMG** (`artemis-macos-universal-{version}.dmg`)
+- **Universal DMG** (`opossum-play-macos-universal-{version}.dmg`)
   - Native support for Intel (x86_64) and Apple Silicon (arm64)
   - Single installer for all Mac systems
   - Code signed and notarized (when credentials available)
@@ -30,16 +30,16 @@ The Artemis build system produces comprehensive, production-ready installers for
 
 ### Linux
 - **x86_64 Packages**
-  - `artemis-linux-{version}.tar.gz` (Basic binary)
-  - `artemis-appimage-{version}-x86_64.AppImage` (Portable)
-  - `artemis-flatpak-{version}.flatpak` (Sandboxed)
+  - `opossum-play-linux-{version}.tar.gz` (Basic binary)
+  - `opossum-play-appimage-{version}-x86_64.AppImage` (Portable)
+  - `opossum-play-flatpak-{version}.flatpak` (Sandboxed)
 
 - **ARM64 Packages**  
-  - `artemis-raspberry-pi-arm64-{version}.tar.gz` (Raspberry Pi 4/5)
+  - `opossum-play-raspberry-pi-arm64-{version}.tar.gz` (Raspberry Pi 4/5)
   - Cross-compiled for optimal Raspberry Pi performance
 
 - **Specialized Builds**
-  - `artemis-steamdeck-{version}.tar.gz` (Steam Deck optimized)
+  - `opossum-play-steamdeck-{version}.tar.gz` (Steam Deck optimized)
 
 ## Architecture Support
 

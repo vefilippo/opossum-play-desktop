@@ -1,4 +1,4 @@
-# Contributing to Artemis Qt
+# Contributing to Opossum Play
 
 ## Git Workflow
 
@@ -150,4 +150,4 @@ docs(readme): update installation instructions
 
 ---
 
-Thank you for contributing to Artemis Qt! 🚀
+Thank you for contributing to Opossum Play! 🚀

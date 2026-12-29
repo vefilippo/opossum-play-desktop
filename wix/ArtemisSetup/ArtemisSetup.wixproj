@@ -1,6 +1,7 @@
 <Project Sdk="WixToolset.Sdk/5.0.1">
   <PropertyGroup>
     <OutputType>Bundle</OutputType>
+    <OutputName>OpossumPlaySetup</OutputName>
   </PropertyGroup>
   <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
     <DefineConstants>Debug</DefineConstants>
@@ -8,6 +9,12 @@
   <PropertyGroup>
     <OutputPath>$(INSTALLER_FOLDER)\</OutputPath>
     <IntermediateOutputPath>$(BUILD_FOLDER)\</IntermediateOutputPath>
+  </PropertyGroup>
+  <!-- The ARM64 program is left out when it wasn't built -->
+  <PropertyGroup>
+    <WithArm64>0</WithArm64>
+    <WithArm64 Condition="Exists('$(BUILD_ROOT)\build-arm64-$(BUILD_CONFIG)\Artemis.msi')">1</WithArm64>
+    <DefineConstants>$(DefineConstants);WithArm64=$(WithArm64)</DefineConstants>
   </PropertyGroup>
   <PropertyGroup Condition="$(SIGN)!=''">
     <SignOutput>true</SignOutput>

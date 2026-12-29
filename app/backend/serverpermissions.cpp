@@ -72,88 +72,31 @@ QString ServerPermissions::formatPermissions(quint32 permissions, bool showHex)
     return result;
 }
 
-QString ServerPermissions::getDetailedPermissions(quint32 permissions)
+QString ServerPermissions::describe(quint32 permissions)
 {
-    QStringList lines;
-    const auto permission = [](const QString& name, bool allowed) {
-        return QString("  • %1: %2").arg(name, allowed ? tr("✓ Enabled") : tr("✗ Disabled"));
-    };
-    
-    // Input capabilities with enhanced formatting
-    lines << "";  // Start with spacing
-    lines << tr("INPUT CAPABILITIES");
-    lines << tr("─────────────────");
-    lines << permission(tr("Controller"), hasPermission(permissions, CONTROLLER_INPUT));
-    lines << permission(tr("Touch"), hasPermission(permissions, TOUCH_INPUT));
-    lines << permission(tr("Pen"), hasPermission(permissions, PEN_INPUT));
-    lines << permission(tr("Mouse"), hasPermission(permissions, MOUSE_INPUT));
-    lines << permission(tr("Keyboard"), hasPermission(permissions, KEYBOARD_INPUT));
-    
-    lines << ""; // Empty line for spacing
-    
-    // System capabilities with enhanced formatting
-    lines << tr("SYSTEM CAPABILITIES");
-    lines << tr("──────────────────");
-    lines << permission(tr("Clipboard Read"), hasPermission(permissions, CLIPBOARD_READ));
-    lines << permission(tr("Clipboard Write"), hasPermission(permissions, CLIPBOARD_SET));
-    lines << permission(tr("Server Commands"), hasPermission(permissions, SERVER_COMMAND));
-    
-    lines << ""; // Empty line for spacing
-    
-    // App management capabilities with enhanced formatting
-    lines << tr("APP MANAGEMENT");
-    lines << tr("─────────────");
-    lines << permission(tr("List Apps"), hasPermission(permissions, LIST_APPS));
-    lines << permission(tr("View Streams"), (permissions & (VIEW_STREAMS | LIST_APPS)) != 0);
-    lines << permission(tr("Launch Apps"), (permissions & (LAUNCH_APPS | VIEW_STREAMS | LIST_APPS)) != 0);
-    
-    return lines.join('\n');
-}
+    QStringList allowed, denied;
+    const auto add = [&](const QString& name, bool isAllowed) { (isAllowed ? allowed : denied) << name; };
 
-QString ServerPermissions::getDetailedPermissionsHtml(quint32 permissions)
-{
+    add(tr("controller"), hasPermission(permissions, CONTROLLER_INPUT));
+    add(tr("touch"), hasPermission(permissions, TOUCH_INPUT));
+    add(tr("pen"), hasPermission(permissions, PEN_INPUT));
+    add(tr("mouse"), hasPermission(permissions, MOUSE_INPUT));
+    add(tr("keyboard"), hasPermission(permissions, KEYBOARD_INPUT));
+    add(tr("copying its clipboard"), hasPermission(permissions, CLIPBOARD_READ));
+    add(tr("sending it your clipboard"), hasPermission(permissions, CLIPBOARD_SET));
+    add(tr("PC commands"), hasPermission(permissions, SERVER_COMMAND));
+    add(tr("seeing its games"), hasPermission(permissions, LIST_APPS));
+    add(tr("joining a running game"), (permissions & (VIEW_STREAMS | LIST_APPS)) != 0);
+    add(tr("starting games"), (permissions & (LAUNCH_APPS | VIEW_STREAMS | LIST_APPS)) != 0);
+
     QStringList lines;
-    
-    // Start with a more attractive header
-    lines << "<div style='font-family: SF Pro Display, Segoe UI, system-ui, Arial; color: #2c3e50;'>";
-    
-    // Input capabilities with enhanced styling
-    lines << "<div style='margin-bottom: 16px;'>";
-    lines << "<h3 style='color: #3498db; font-size: 14px; font-weight: 600; margin: 0 0 8px 0; border-bottom: 1px solid #bdc3c7; padding-bottom: 4px;'>Input Capabilities</h3>";
-    lines << QString("<div style='margin-left: 12px; line-height: 1.5;'>");
-    lines << QString("  <span style='%1'>•</span> <strong>Controller:</strong> %2<br/>").arg(hasPermission(permissions, CONTROLLER_INPUT) ? "color: #27ae60;" : "color: #e74c3c;").arg(hasPermission(permissions, CONTROLLER_INPUT) ? "Enabled" : "Disabled");
-    lines << QString("  <span style='%1'>•</span> <strong>Touch:</strong> %2<br/>").arg(hasPermission(permissions, TOUCH_INPUT) ? "color: #27ae60;" : "color: #e74c3c;").arg(hasPermission(permissions, TOUCH_INPUT) ? "Enabled" : "Disabled");
-    lines << QString("  <span style='%1'>•</span> <strong>Pen:</strong> %2<br/>").arg(hasPermission(permissions, PEN_INPUT) ? "color: #27ae60;" : "color: #e74c3c;").arg(hasPermission(permissions, PEN_INPUT) ? "Enabled" : "Disabled");
-    lines << QString("  <span style='%1'>•</span> <strong>Mouse:</strong> %2<br/>").arg(hasPermission(permissions, MOUSE_INPUT) ? "color: #27ae60;" : "color: #e74c3c;").arg(hasPermission(permissions, MOUSE_INPUT) ? "Enabled" : "Disabled");
-    lines << QString("  <span style='%1'>•</span> <strong>Keyboard:</strong> %2").arg(hasPermission(permissions, KEYBOARD_INPUT) ? "color: #27ae60;" : "color: #e74c3c;").arg(hasPermission(permissions, KEYBOARD_INPUT) ? "Enabled" : "Disabled");
-    lines << "</div>";
-    lines << "</div>";
-    
-    // System capabilities
-    lines << "<div style='margin-bottom: 16px;'>";
-    lines << "<h3 style='color: #9b59b6; font-size: 14px; font-weight: 600; margin: 0 0 8px 0; border-bottom: 1px solid #bdc3c7; padding-bottom: 4px;'>System Capabilities</h3>";
-    lines << QString("<div style='margin-left: 12px; line-height: 1.5;'>");
-    lines << QString("  <span style='%1'>•</span> <strong>Clipboard Read:</strong> %2<br/>").arg(hasPermission(permissions, CLIPBOARD_READ) ? "color: #27ae60;" : "color: #e74c3c;").arg(hasPermission(permissions, CLIPBOARD_READ) ? "Enabled" : "Disabled");
-    lines << QString("  <span style='%1'>•</span> <strong>Clipboard Write:</strong> %2<br/>").arg(hasPermission(permissions, CLIPBOARD_SET) ? "color: #27ae60;" : "color: #e74c3c;").arg(hasPermission(permissions, CLIPBOARD_SET) ? "Enabled" : "Disabled");
-    lines << QString("  <span style='%1'>•</span> <strong>File Upload:</strong> %2<br/>").arg(hasPermission(permissions, FILE_UPLOAD) ? "color: #27ae60;" : "color: #e74c3c;").arg(hasPermission(permissions, FILE_UPLOAD) ? "Enabled" : "Disabled");
-    lines << QString("  <span style='%1'>•</span> <strong>File Download:</strong> %2<br/>").arg(hasPermission(permissions, FILE_DOWNLOAD) ? "color: #27ae60;" : "color: #e74c3c;").arg(hasPermission(permissions, FILE_DOWNLOAD) ? "Enabled" : "Disabled");
-    lines << QString("  <span style='%1'>•</span> <strong>Server Commands:</strong> %2").arg(hasPermission(permissions, SERVER_COMMAND) ? "color: #27ae60;" : "color: #e74c3c;").arg(hasPermission(permissions, SERVER_COMMAND) ? "Enabled" : "Disabled");
-    lines << "</div>";
-    lines << "</div>";
-    
-    // App management capabilities
-    lines << "<div style='margin-bottom: 0;'>";
-    lines << "<h3 style='color: #e67e22; font-size: 14px; font-weight: 600; margin: 0 0 8px 0; border-bottom: 1px solid #bdc3c7; padding-bottom: 4px;'>App Management</h3>";
-    lines << QString("<div style='margin-left: 12px; line-height: 1.5;'>");
-    lines << QString("  <span style='%1'>•</span> <strong>List Apps:</strong> %2<br/>").arg(hasPermission(permissions, LIST_APPS) ? "color: #27ae60;" : "color: #e74c3c;").arg(hasPermission(permissions, LIST_APPS) ? "Enabled" : "Disabled");
-    lines << QString("  <span style='%1'>•</span> <strong>View Streams:</strong> %2<br/>").arg((permissions & (VIEW_STREAMS | LIST_APPS)) != 0 ? "color: #27ae60;" : "color: #e74c3c;").arg((permissions & (VIEW_STREAMS | LIST_APPS)) != 0 ? "Enabled" : "Disabled");
-    lines << QString("  <span style='%1'>•</span> <strong>Launch Apps:</strong> %2").arg((permissions & (LAUNCH_APPS | VIEW_STREAMS | LIST_APPS)) != 0 ? "color: #27ae60;" : "color: #e74c3c;").arg((permissions & (LAUNCH_APPS | VIEW_STREAMS | LIST_APPS)) != 0 ? "Enabled" : "Disabled");
-    lines << "</div>";
-    lines << "</div>";
-    
-    lines << "</div>";
-    
-    return lines.join("");
+    if (!allowed.isEmpty()) {
+        lines << tr("Allowed: %1").arg(allowed.join(", "));
+    }
+    if (!denied.isEmpty()) {
+        lines << tr("Not allowed: %1").arg(denied.join(", "));
+    }
+    return lines.join('\n');
 }
 
 QString ServerPermissions::getPermissionName(PermissionFlags flag)

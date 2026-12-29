@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds Pheme.app for the legacy macOS target (x86_64, macOS 10.13+)
+# Builds Opossum Play.app for the legacy macOS target (x86_64, macOS 10.13+)
 # with Qt 5.15 (the last Qt that runs on High Sierra) and the
 # dependencies from build-deps.sh, then packages a DMG.
 #
@@ -52,8 +52,11 @@ echo "::group::make"
 make -k -j "$JOBS"
 echo "::endgroup::"
 
-APP="$(find "$BUILD/app" -maxdepth 2 -name Pheme.app -type d | head -1)"
-[ -n "$APP" ] || { echo "Pheme.app was not built"; exit 1; }
+APP="$(find "$BUILD/app" -maxdepth 2 -name OpossumPlay.app -type d | head -1)"
+[ -n "$APP" ] || { echo "OpossumPlay.app was not built"; exit 1; }
+# qmake can't build a bundle with a space in its name
+mv "$APP" "$(dirname "$APP")/Opossum Play.app"
+APP="$(dirname "$APP")/Opossum Play.app"
 echo "Built $APP"
 
 echo "::group::macdeployqt"
@@ -105,9 +108,9 @@ echo "::endgroup::"
 
 echo "::group::DMG"
 mkdir -p "$OUT"
-DMG="$OUT/Pheme-$VERSION-macOS-10.13-x86_64.dmg"
+DMG="$OUT/OpossumPlay-$VERSION-macOS-10.13-x86_64.dmg"
 rm -f "$DMG"
 # HFS+ so High Sierra can always mount it
-hdiutil create -volname "Pheme" -srcfolder "$APP" -fs HFS+ -format UDZO -ov "$DMG"
+hdiutil create -volname "Opossum Play" -srcfolder "$APP" -fs HFS+ -format UDZO -ov "$DMG"
 echo "Created $DMG"
 echo "::endgroup::"

@@ -247,6 +247,60 @@ private slots:
         verifyFits(stage, language + "-menu-" + what, true);
     }
 
+    void resultsFit_data()
+    {
+        addRows({"before", "running", "results", "failed"});
+    }
+
+    // The speed test
+    void resultsFit()
+    {
+        QFETCH(QString, language);
+        QFETCH(QString, what);
+        setPcs();
+        speak(language);
+        Stage stage(page());
+        QVERIFY2(stage.ready(), qPrintable(stage.error()));
+        waitForCovers(stage);
+        call(stage, "speedTest", "u-1");
+        stage.settle();
+        if (what != "before") {
+            stage.key(Qt::Key_Return);
+            FakeSpeedTest* test = FakeSpeedTest::s_Last;
+            QVERIFY(test->property("running").toBool());
+            const int last = what == "running" ? 40000 : 80000;
+            for (int bitrate = 5000; bitrate <= last; bitrate *= 2) {
+                emit test->stepStarted(bitrate);
+                if (what != "running" || bitrate < last) {
+                    emit test->stepFinished(bitrate, bitrate * 0.8765, bitrate > 20000 ? 12.3 : 0.4, 10.5);
+                }
+            }
+            if (what == "results") {
+                // The longer of the two outcomes
+                test->finish(123, 0);
+                stage.settle();
+                verifyFits(stage, language + "-speedtest-lost", true);
+                stage.key(Qt::Key_Return);
+                for (int bitrate = 5000; bitrate <= last; bitrate *= 2) {
+                    emit test->stepFinished(bitrate, bitrate * 0.8765, 12.3, 10.5);
+                }
+                test->finish(123, 12500);
+            } else if (what == "failed") {
+                test->fail(translated("SpeedTestClient", "Apollo answered, but its speed test port %1 can't be reached. "
+                                                         "Check that the router forwards TCP and UDP %1 to the host.").arg(47989));
+            }
+        }
+        stage.settle();
+        verifyFits(stage, language + "-speedtest-" + what, true);
+        // All of it can be seen without scrolling
+        QQuickItem* scroller = stage.focused();
+        while (scroller && !scroller->inherits("QQuickFlickable")) {
+            scroller = scroller->parentItem();
+        }
+        QVERIFY(scroller);
+        QVERIFY(scroller->property("contentHeight").toReal() <= scroller->height() + 1);
+    }
+
     void dialogsFit_data()
     {
         QStringList cases = {"pin", "otp", "otp-busy", "add", "add-busy", "add-failed", "add-blocked", "ports", "ports-unknown", "ports-free",

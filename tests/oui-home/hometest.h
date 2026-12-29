@@ -75,6 +75,8 @@ protected slots:
         FakeAppModel::s_Start = FakeAppModel::someGames();
         FakeAppModel::s_StartRunning = {{"u-den", 2}};
         FakeSpeedTest::s_Started.clear();
+        FakeSpeedTest::s_Cancelled = 0;
+        FakeSpeedTest::s_StartError.clear();
         m_Selected = std::make_unique<SelectedPc>();
         m_Consoles = std::make_unique<FakeComputerModel>();
         m_Games = std::make_unique<FakeAppModel>();

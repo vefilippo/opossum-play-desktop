@@ -1,28 +1,32 @@
-import QtQuick 2.0
+import QtQuick 2.15
 import QtQuick.Controls 2.2
 
 import ComputerManager 1.0
+
+import "qrc:/gui/kit"
 
 Item {
     // No other page, such as Settings, can be opened over this one
     readonly property bool mustStay: true
 
     function onSearchingComputer() {
-        stageLabel.text = qsTr("Establishing connection to PC...")
+        waiting.title = qsTr("Establishing connection to PC...")
     }
 
     function onPairing(pcName, pin) {
-        stageLabel.text = qsTr("Pairing... Please enter '%1' on %2.").arg(pin).arg(pcName)
+        waiting.title = qsTr("Pair with %1").arg(pcName)
+        waiting.detail = qsTr("Enter this PIN on the PC.")
+        waiting.code = pin
     }
 
     function onFailed(message) {
-        stageIndicator.visible = false
+        waiting.visible = false
         errorDialog.text = message
         errorDialog.open()
     }
 
     function onSuccess(appName) {
-        stageIndicator.visible = false
+        waiting.visible = false
         pairCompleteDialog.open()
     }
 
@@ -47,43 +51,21 @@ Item {
         }
     }
 
-    Row {
-        anchors.centerIn: parent
-        spacing: 5
-        id: stageIndicator
-
-        BusyIndicator {
-            id: stageSpinner
-        }
-
-        Label {
-            id: stageLabel
-            // The PC's name is no markup
-            textFormat: Text.PlainText
-            height: stageSpinner.height
-            font.pointSize: 20
-            verticalAlignment: Text.AlignVCenter
-
-            wrapMode: Text.Wrap
-        }
+    KitWaiting {
+        id: waiting
     }
 
-    ErrorMessageDialog {
+    KitMessage {
         id: errorDialog
-
-        onClosed: {
-            Qt.quit();
-        }
+        title: qsTr("Pairing")
+        helpUrl: window.troubleshootingUrl
+        onClosed: Qt.quit()
     }
 
-    NavigableMessageDialog {
+    KitMessage {
         id: pairCompleteDialog
-        closePolicy: Popup.CloseOnEscape
-
-        text:qsTr("Pairing completed successfully")
-        standardButtons: Dialog.Ok
-        onClosed: {
-            Qt.quit()
-        }
+        title: qsTr("Paired")
+        text: qsTr("Pairing completed successfully")
+        onClosed: Qt.quit()
     }
 }

@@ -1,6 +1,6 @@
 name: macOS Legacy Build (10.13+, Intel)
 
-# Pheme for older Intel Macs such as the MacBook Air 2010, whose last
+# Opossum Play for older Intel Macs such as the MacBook Air 2010, whose last
 # supported macOS is 10.13 High Sierra. Separate from dev-build.yml because
 # it needs Qt 5.15 and dependencies compiled for 10.13.
 
@@ -14,7 +14,7 @@ on:
 
 jobs:
   build:
-    name: Pheme for macOS 10.13 (x86_64)
+    name: Opossum Play for macOS 10.13 (x86_64)
     runs-on: macos-26-intel
     env:
       DEPS_PREFIX: ${{ github.workspace }}/../pheme-deps-10.13
@@ -71,12 +71,12 @@ jobs:
         arch: clang_64
         cache: true
 
-    - name: Build Pheme.app and DMG
+    - name: Build Opossum Play.app and DMG
       run: bash scripts/macos-legacy/build-app.sh "$DEPS_PREFIX" "$QT_ROOT_DIR" "${{ steps.version.outputs.version }}"
 
     - name: Upload DMG
       uses: actions/upload-artifact@v4
       with:
-        name: pheme-macos-10.13-x86_64-${{ steps.version.outputs.version }}
+        name: opossum-play-macos-10.13-x86_64-${{ steps.version.outputs.version }}
         path: build/installer-macos-legacy/*.dmg
         if-no-files-found: error

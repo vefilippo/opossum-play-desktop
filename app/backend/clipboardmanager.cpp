@@ -128,7 +128,7 @@ void ClipboardManager::disconnect()
 bool ClipboardManager::sendClipboard(bool force)
 {
     if (!m_http || !m_computer) {
-        qWarning() << "ClipboardManager: No connection available for clipboard sync";
+        qDebug() << "ClipboardManager: No connection available for clipboard sync";
         return false;
     }
 
@@ -179,7 +179,7 @@ ClipboardManager::Result ClipboardManager::sendClipboardNow()
 bool ClipboardManager::getClipboard()
 {
     if (!m_http || !m_computer) {
-        qWarning() << "ClipboardManager: No connection available for clipboard sync";
+        qDebug() << "ClipboardManager: No connection available for clipboard sync";
         return false;
     }
 
@@ -197,7 +197,13 @@ bool ClipboardManager::getClipboard()
     QString content;
     const Result result = getClipboardFromServer(content, true);
     if (result == Done) {
+        // This runs each time the stream loses the focus, mostly with the text that is here already
+        const auto plain = [](QString text) { return text.remove('\r'); };
+        const bool isNew = plain(m_clipboard->text()) != plain(content);
         setClipboardContent(content);
+        if (isNew && m_showToast) {
+            emit copiedFromPc();
+        }
     }
     return result == Done;
 }
@@ -465,7 +471,7 @@ ClipboardManager::Result ClipboardManager::sendClipboardToServer(const QString &
         emit clipboardSyncCompleted();
         
         if (feedback && m_showToast) {
-            emit showToast("Clipboard uploaded to server");
+            emit sentToPc();
         }
         
         qDebug() << "ClipboardManager: Successfully sent clipboard to server";
@@ -498,10 +504,6 @@ ClipboardManager::Result ClipboardManager::getClipboardFromServer(QString &conte
 
     if (result == Done) {
         emit clipboardSyncCompleted();
-
-        if (feedback && m_showToast) {
-            emit showToast("Clipboard downloaded from server");
-        }
 
         qDebug() << "ClipboardManager: Successfully received clipboard from server";
     } else {

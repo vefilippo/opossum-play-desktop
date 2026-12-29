@@ -431,17 +431,10 @@ void VDPAURenderer::notifyOverlayUpdated(Overlay::OverlayType type)
 
         VdpRect overlayRect;
 
-        if (type == Overlay::OverlayStatusUpdate) {
-            // Bottom Left
-            overlayRect.x0 = 0;
-            overlayRect.y0 = m_DisplayHeight - newSurface->h;
-        }
-        else if (type == Overlay::OverlayDebug) {
-            // Top left
-            overlayRect.x0 = 0;
-            overlayRect.y0 = 0;
-        }
-
+        const SDL_Point position = Overlay::OverlayManager::getOverlayPosition(type, newSurface->w, newSurface->h,
+                                                                               m_DisplayWidth, m_DisplayHeight);
+        overlayRect.x0 = position.x;
+        overlayRect.y0 = position.y;
         overlayRect.x1 = overlayRect.x0 + newSurface->w;
         overlayRect.y1 = overlayRect.y0 + newSurface->h;
 

@@ -47,9 +47,7 @@ if not exist "%BUILD_ROOT%\build-x64-%BUILD_CONFIG%\Artemis.msi" (
     exit /b 1
 )
 if not exist "%BUILD_ROOT%\build-arm64-%BUILD_CONFIG%\Artemis.msi" (
-    echo Unable to build bundle - missing binaries for %BUILD_CONFIG% arm64
-    echo You must run 'build-artemis-arch.bat %BUILD_CONFIG%' first
-    exit /b 1
+    echo No arm64 build found: the installer will be for x64 only
 )
 
 echo Cleaning output directories
@@ -60,22 +58,23 @@ mkdir %INSTALLER_FOLDER%
 
 rem Find Visual Studio and run vcvarsall.bat
 set VSWHERE="%SOURCE_ROOT%\scripts\vswhere.exe"
-for /f "usebackq delims=" %%i in (`%VSWHERE% -latest -property installationPath`) do (
+for /f "usebackq delims=" %%i in (`%VSWHERE% -latest -products * -property installationPath`) do (
     call "%%i\VC\Auxiliary\Build\vcvarsall.bat" x86
 )
 if !ERRORLEVEL! NEQ 0 goto Error
 
-echo Building universal Pheme bundle
+echo Building Opossum Play installer
 rem Bundles are always x86 binaries
-msbuild -Restore %SOURCE_ROOT%\wix\ArtemisSetup\ArtemisSetup.wixproj /p:Configuration=%BUILD_CONFIG% /p:Platform=x86 /p:MSBuildProjectExtensionsPath=%BUILD_FOLDER%\
+if not defined MSBUILD_CMD set MSBUILD_CMD=msbuild
+%MSBUILD_CMD% -Restore %SOURCE_ROOT%\wix\ArtemisSetup\ArtemisSetup.wixproj /p:Configuration=%BUILD_CONFIG% /p:Platform=x86 /p:MSBuildProjectExtensionsPath=%BUILD_FOLDER%\
 if !ERRORLEVEL! NEQ 0 goto Error
 
 rem Rename the installer to match the publishing convention
-ren %INSTALLER_FOLDER%\ArtemisSetup.exe PhemeSetup-%VERSION%.exe
+ren %INSTALLER_FOLDER%\OpossumPlaySetup.exe OpossumPlaySetup-%VERSION%.exe
 
-echo Build successful for Pheme v%VERSION% universal installer!
+echo Build successful for Opossum Play v%VERSION% installer!
 exit /b 0
 
 :Error
 echo Build failed!
-exit /b !ERRORLEVEL!
+exit /b 1

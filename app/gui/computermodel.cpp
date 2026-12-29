@@ -23,6 +23,62 @@ void ComputerModel::initialize(ComputerManager* computerManager)
     endResetModel();
 }
 
+// Parts with an empty line between them. The first line of a part is its heading: ConsoleDialogs.qml shows it so.
+QString ComputerModel::details(const NvComputer* computer)
+{
+    const bool online = computer->state == NvComputer::CS_ONLINE;
+    QStringList lines;
+
+    lines << tr("This PC");
+    lines << tr("Name: %1").arg(computer->name);
+    lines << tr("Status: %1").arg(online ? tr("Online") : computer->state == NvComputer::CS_OFFLINE ? tr("Offline") : tr("Unknown"));
+    lines << tr("Paired: %1").arg(computer->pairState == NvComputer::PS_PAIRED ? tr("Yes") :
+                                  computer->pairState == NvComputer::PS_NOT_PAIRED ? tr("No") : tr("Unknown"));
+    if (online) {
+        QString game = computer->currentGameId == 0 ? tr("None") : tr("Yes");
+        for (const NvApp& app : computer->appList) {
+            if (computer->currentGameId != 0 && app.id == computer->currentGameId) {
+                game = app.name;
+            }
+        }
+        lines << tr("Running game: %1").arg(game);
+    }
+
+    // Only those it has
+    QStringList addresses;
+    const auto address = [&addresses](const QString& text, const NvAddress& value) {
+        if (!value.isNull()) {
+            addresses << text.arg(value.toString());
+        }
+    };
+    address(tr("In use: %1"), computer->activeAddress);
+    address(tr("On this network: %1"), computer->localAddress);
+    address(tr("From the internet: %1"), computer->remoteAddress);
+    address(tr("IPv6: %1"), computer->ipv6Address);
+    address(tr("Added by you: %1"), computer->manualAddress);
+    if (online) {
+        addresses << tr("HTTPS port: %1").arg(computer->activeHttpsPort);
+    }
+    if (!addresses.isEmpty()) {
+        lines << "" << tr("Addresses") << addresses;
+    }
+
+    // Apollo tells these
+    if (computer->serverPermissions != 0) {
+        lines << "" << tr("What this device may do") << ServerPermissions::describe(computer->serverPermissions);
+    }
+    if (!computer->serverCommands.isEmpty()) {
+        lines << "" << tr("PC commands") << computer->serverCommands.join(", ");
+    }
+
+    lines << "" << tr("For troubleshooting");
+    lines << tr("ID: %1").arg(computer->uuid);
+    if (!computer->macAddress.isEmpty()) {
+        lines << tr("MAC address: %1").arg(QString(computer->macAddress.toHex(':')));
+    }
+    return lines.join('\n');
+}
+
 QVariant ComputerModel::data(const QModelIndex& index, int role) const
 {
     if (!index.isValid()) {
@@ -65,76 +121,8 @@ QVariant ComputerModel::data(const QModelIndex& index, int role) const
     }
     case WakingRole:
         return computer->state != NvComputer::CS_ONLINE && m_Waking.contains(computer->uuid);
-    case DetailsRole: {
-        QString state, pairState;
-
-        switch (computer->state) {
-        case NvComputer::CS_ONLINE:
-            state = tr("Online");
-            break;
-        case NvComputer::CS_OFFLINE:
-            state = tr("Offline");
-            break;
-        default:
-            state = tr("Unknown");
-            break;
-        }
-
-        switch (computer->pairState) {
-        case NvComputer::PS_PAIRED:
-            pairState = tr("Paired");
-            break;
-        case NvComputer::PS_NOT_PAIRED:
-            pairState = tr("Unpaired");
-            break;
-        default:
-            pairState = tr("Unknown");
-            break;
-        }
-
-        QString details;
-        
-        // Basic Information Section
-        details += tr("═══ COMPUTER INFORMATION ═══") + '\n';
-        details += tr("Name: %1").arg(computer->name) + '\n';
-        details += tr("Status: %1").arg(state) + '\n';
-        details += tr("Pair State: %1").arg(pairState) + '\n';
-        details += tr("Running Game: %1").arg(computer->state == NvComputer::CS_ONLINE ? 
-                     (computer->currentGameId != 0 ? QString::number(computer->currentGameId) : tr("None")) : 
-                     tr("Unknown")) + '\n';
-        
-        // Network Information Section
-        details += '\n' + tr("═══ NETWORK INFORMATION ═══") + '\n';
-        details += tr("Active Address: %1").arg(computer->activeAddress.toString()) + '\n';
-        details += tr("Local Address: %1").arg(computer->localAddress.toString()) + '\n';
-        details += tr("Remote Address: %1").arg(computer->remoteAddress.toString()) + '\n';
-        details += tr("IPv6 Address: %1").arg(computer->ipv6Address.toString()) + '\n';
-        details += tr("Manual Address: %1").arg(computer->manualAddress.toString()) + '\n';
-        details += tr("HTTPS Port: %1").arg(computer->state == NvComputer::CS_ONLINE ? QString::number(computer->activeHttpsPort) : tr("Unknown")) + '\n';
-        
-        // System Information Section
-        details += '\n' + tr("═══ SYSTEM INFORMATION ═══") + '\n';
-        details += tr("UUID: %1").arg(computer->uuid) + '\n';
-        details += tr("MAC Address: %1").arg(computer->macAddress.isEmpty() ? tr("Unknown") : QString(computer->macAddress.toHex(':'))) + '\n';
-
-        // Server Capabilities Section (Apollo/Sunshine servers only)
-        if (computer->serverPermissions != 0) {
-            details += '\n' + tr("═══ SERVER CAPABILITIES ═══") + '\n';
-            
-            QString detailedPermissions = ServerPermissions::getDetailedPermissions(computer->serverPermissions);
-            if (!detailedPermissions.isEmpty()) {
-                details += detailedPermissions + '\n';
-            }
-        }
-        
-        // Server Commands Section
-        if (!computer->serverCommands.isEmpty()) {
-            details += '\n' + tr("═══ SERVER COMMANDS ═══") + '\n';
-            details += tr("Available Commands: %1").arg(computer->serverCommands.join(", "));
-        }
-
-        return details;
-    }
+    case DetailsRole:
+        return details(computer);
     default:
         return QVariant();
     }

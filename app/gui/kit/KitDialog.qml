@@ -21,6 +21,11 @@ T.Popup {
     property bool acceptEnabled: true
     // For what can't be undone: starts on the reject button
     property bool danger: false
+    // What gets the focus first, if it can. Else the first field, or a button.
+    property Item initialFocus: null
+    // The page under the dialog, for one that opens while the page still has to choose what has the focus.
+    // It gets the focus back, and with it whatever it chose. Else what had the focus gets it.
+    property Item page: null
     default property alias content: body.data
 
     signal accepted()
@@ -51,6 +56,8 @@ T.Popup {
     }
 
     function firstToFocus() {
+        if (initialFocus && initialFocus.visible && initialFocus.enabled)
+            return initialFocus
         const buttons = danger ? [rejectButton, acceptButton] : [acceptButton, rejectButton]
         return firstField(body) || buttons.find(button => button.visible && button.enabled) || area
     }
@@ -90,7 +97,9 @@ T.Popup {
     closePolicy: T.Popup.NoAutoClose
 
     onAboutToShow: {
-        memory = Focus.remember(windowFocus, overlay)
+        // Not when it was in another dialog
+        memory = page && Focus.contains(page, windowFocus) ? { around: Focus.surroundings(page), reason: Qt.TabFocusReason }
+                                                           : Focus.remember(windowFocus, overlay)
         scroller.contentY = 0
         // The item Qt puts around the contents is the dialog for screen readers
         area.parent.Accessible.role = Accessible.Dialog

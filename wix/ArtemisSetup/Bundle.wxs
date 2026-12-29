@@ -11,19 +11,23 @@
 
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs" xmlns:bal="http://wixtoolset.org/schemas/v4/wxs/bal" xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
 
-  <Bundle Name="Pheme Game Streaming Client"
+  <Bundle Name="Opossum Play"
           Version="!(bind.PackageVersion.Artemis_x64)"
-          Manufacturer="Pheme"
+          Manufacturer="Opossum"
           UpgradeCode="271c88dc-d258-4f1a-9a7b-419370743f54"
           HelpUrl="https://github.com/vefilippo/pheme"
-          UpdateUrl="https://github.com/wjbeckett/artemis/releases"
+          UpdateUrl="https://github.com/vefilippo/pheme/releases"
           DisableModify="yes"
-          IconSourceFile="..\..\app\pheme.ico">
+          IconSourceFile="..\..\app\opossum-play.ico">
 
-    <bal:Condition Message="This version of Pheme requires Windows 10 or later." Condition="VersionNT &gt;= v10.0" />
-    <bal:Condition Message="This version of Pheme requires a 64-bit version of Windows." Condition="NativeMachine &lt;&gt; 332" />
+    <bal:Condition Message="This version of Opossum Play requires Windows 10 or later." Condition="VersionNT &gt;= v10.0" />
+    <bal:Condition Message="This version of Opossum Play requires a 64-bit version of Windows." Condition="NativeMachine &lt;&gt; 332" />
+    <?if $(var.WithArm64) != 1 ?>
+    <!-- Built without the ARM64 program: say so, or Setup would finish without installing anything -->
+    <bal:Condition Message="This installer is for PCs with an Intel or AMD processor." Condition="NativeMachine &lt;&gt; 43620" />
+    <?endif?>
 
-    <Variable Name="InstallFolder" Type="formatted" Value="[ProgramFiles6432Folder]Pheme" />
+    <Variable Name="InstallFolder" Type="formatted" Value="[ProgramFiles6432Folder]Opossum Play" />
 
     <!-- Define "Add desktop shortcut" -checkbox's state by defining a variable
          which has same name as the checkbox has. Value 1 means that checkbox
@@ -48,11 +52,11 @@
     <BootstrapperApplication>
       <bal:WixStandardBootstrapperApplication ShowVersion="yes"
                                               LicenseFile="license.rtf"
-                                              LogoFile="..\..\app\pheme_wix.png"
-                                              LaunchTarget="[InstallFolder]\Pheme.exe"
+                                              LogoFile="..\..\app\opossum-play_wix.png"
+                                              LaunchTarget="[InstallFolder]\OpossumPlay.exe"
                                               ThemeFile="RtfTheme.xml"
                                               Theme="rtfLicense" />
-      <Payload Name="pheme.ico" SourceFile="..\..\app\pheme.ico" Compressed="yes" />
+      <Payload Name="opossum-play.ico" SourceFile="..\..\app\opossum-play.ico" Compressed="yes" />
     </BootstrapperApplication>
 
     <Chain>
@@ -76,6 +80,7 @@
         <ExitCode Value="1638" Behavior="success" />
       </ExePackage>
 
+      <?if $(var.WithArm64) = 1 ?>
       <ExePackage Cache="remove"
                   PerMachine="yes"
                   Permanent="yes"
@@ -95,24 +100,27 @@
         <!-- Newer version installed is fine -->
         <ExitCode Value="1638" Behavior="success" />
       </ExePackage>
+      <?endif?>
 
       <MsiPackage Id="Artemis_x64"
                   SourceFile="$(env.BUILD_ROOT)\build-x64-$(env.BUILD_CONFIG)\Artemis.msi"
-                  Name="Pheme_x64.msi"
+                  Name="OpossumPlay_x64.msi"
                   InstallCondition="(VersionNT64 AND NOT NativeMachine) OR (NativeMachine = 34404)"
                   Vital="yes">
         <MsiProperty Name="INSTALLFOLDER" Value="[InstallFolder]" />
         <MsiProperty Name="ADDDESKTOPSHORTCUT" Value="[AddDesktopShortcutCheckbox]" />
       </MsiPackage>
 
+      <?if $(var.WithArm64) = 1 ?>
       <MsiPackage Id="Artemis_arm64"
                   SourceFile="$(env.BUILD_ROOT)\build-arm64-$(env.BUILD_CONFIG)\Artemis.msi"
-                  Name="Pheme_arm64.msi"
+                  Name="OpossumPlay_arm64.msi"
                   InstallCondition="NativeMachine = 43620"
                   Vital="yes">
         <MsiProperty Name="INSTALLFOLDER" Value="[InstallFolder]" />
         <MsiProperty Name="ADDDESKTOPSHORTCUT" Value="[AddDesktopShortcutCheckbox]" />
       </MsiPackage>
+      <?endif?>
     </Chain>
 
   </Bundle>

@@ -1,7 +1,7 @@
 import QtQuick 2.9
 import QtQuick.Controls 2.2
+import QtQuick.Templates 2.15 as T
 import QtQuick.Window 2.2
-import QtQuick.Controls.Material 2.2
 
 import ComputerManager 1.0
 import AutoUpdateChecker 1.0
@@ -19,18 +19,19 @@ ApplicationWindow {
     property string updateVersion: ""
     property string updateUrl: ""
 
+    // For the messages of a stream or a game that went wrong
+    readonly property string troubleshootingUrl: "https://github.com/vefilippo/pheme/blob/publish/docs/help.md#troubleshooting"
+
+    // The warnings of the start that are still to be shown, one after the other
+    property var startupWarnings: []
+
     id: window
     width: 1280
     height: 600
+    color: Theme.bg
 
     // This function runs prior to creation of the initial StackView item
     function doEarlyInit() {
-        // The Material style of Qt 6.5 and later has other colors. The pages of a stream
-        // and the dialogs that aren't in the kit's style yet keep the grey of the older one.
-        if (SystemProperties.usesMaterial3Theme) {
-            Material.background = "#303030"
-        }
-
         SdlGamepadKeyNavigation.enable()
     }
 
@@ -51,24 +52,36 @@ ApplicationWindow {
         }
 
         // Display any modal dialogs for configuration warnings
+        var warnings = []
         if (SystemProperties.isWow64) {
-            wow64Dialog.open()
+            warnings.push(wow64Dialog)
         }
         else if (!SystemProperties.hasHardwareAcceleration && StreamingPreferences.videoDecoderSelection !== StreamingPreferences.VDS_FORCE_SOFTWARE) {
             if (SystemProperties.isRunningXWayland) {
-                xWaylandDialog.open()
+                warnings.push(xWaylandDialog)
             }
             else {
-                noHwDecoderDialog.open()
+                warnings.push(noHwDecoderDialog)
             }
         }
 
         if (SystemProperties.unmappedGamepads) {
             unmappedGamepadDialog.unmappedGamepads = SystemProperties.unmappedGamepads
-            unmappedGamepadDialog.open()
+            warnings.push(unmappedGamepadDialog)
         }
 
+        // When the first page is there: it gets the focus when the last one closes
+        startupWarnings = warnings
+        Qt.callLater(showNextWarning)
+
         AutoUpdateChecker.start()
+    }
+
+    function showNextWarning()
+    {
+        if (startupWarnings.length > 0) {
+            startupWarnings.shift().open()
+        }
     }
 
     Connections {
@@ -100,7 +113,16 @@ ApplicationWindow {
 
         onCurrentItemChanged: {
             // Ensure focus travels to the next view when going back
-            if (currentItem) {
+            if (!currentItem) {
+                return
+            }
+
+            // Not from an open dialog: the page gets it when that closes. Qt shows
+            // the overlay only while there is something in it.
+            if (T.Overlay.overlay && T.Overlay.overlay.visible) {
+                currentItem.focus = true
+            }
+            else {
                 Focus.give(currentItem, Qt.OtherFocusReason)
             }
         }
@@ -294,38 +316,41 @@ ApplicationWindow {
         onActivated: openSettings()
     }
 
-    ErrorMessageDialog {
+    KitMessage {
         id: noHwDecoderDialog
-        text: qsTr("No functioning hardware accelerated video decoder was detected by Pheme. " +
+        title: qsTr("No hardware decoding")
+        text: qsTr("No functioning hardware accelerated video decoder was detected by Opossum Play. " +
                    "Your streaming performance may be severely degraded in this configuration.")
-        helpText: qsTr("Click the Help button for more information on solving this problem.")
         helpUrl: "https://github.com/vefilippo/pheme/blob/publish/docs/help.md#hardware-decoding"
+        onClosed: showNextWarning()
     }
 
-    ErrorMessageDialog {
+    KitMessage {
         id: xWaylandDialog
+        title: qsTr("Hardware decoding is off on XWayland")
         text: qsTr("Hardware acceleration doesn't work on XWayland. Continuing on XWayland may result in poor streaming performance. " +
                    "Try running with QT_QPA_PLATFORM=wayland or switch to X11.")
-        helpText: qsTr("Click the Help button for more information.")
         helpUrl: "https://github.com/vefilippo/pheme/blob/publish/docs/help.md#hardware-decoding"
+        onClosed: showNextWarning()
     }
 
-    NavigableMessageDialog {
+    KitDialog {
         id: wow64Dialog
-        standardButtons: Dialog.Ok | Dialog.Cancel
-        text: qsTr("This version of Pheme isn't optimized for your PC. Please download the '%1' version of Pheme for the best streaming performance.").arg(SystemProperties.friendlyNativeArchName)
-        onAccepted: {
-            Qt.openUrlExternally("https://github.com/vefilippo/pheme/releases");
-        }
+        title: qsTr("There is a better version for this PC")
+        message: qsTr("This version of Opossum Play isn't optimized for your PC. Please download the '%1' version of Opossum Play for the best streaming performance.").arg(SystemProperties.friendlyNativeArchName)
+        acceptText: qsTr("Download")
+        rejectText: qsTr("Not now")
+        onAccepted: Qt.openUrlExternally("https://github.com/vefilippo/pheme/releases")
+        onClosed: showNextWarning()
     }
 
-    ErrorMessageDialog {
+    KitMessage {
         id: unmappedGamepadDialog
         property string unmappedGamepads : ""
-        text: qsTr("Pheme detected gamepads without a mapping:") + "\n" + unmappedGamepads
-        helpTextSeparator: "\n\n"
-        helpText: qsTr("Click the Help button for information on how to map your gamepads.")
+        title: qsTr("Controller not recognised")
+        text: qsTr("Opossum Play detected gamepads without a mapping:") + "\n" + unmappedGamepads
         helpUrl: "https://github.com/vefilippo/pheme/blob/publish/docs/help.md#gamepad-mapping"
+        onClosed: showNextWarning()
     }
 
     // This dialog appears when quitting via keyboard or gamepad button
@@ -343,10 +368,16 @@ ApplicationWindow {
     //
     // It opens when the page of the stream has just been left, and stays open over the
     // home page.
-    ErrorMessageDialog {
+    KitMessage {
         id: streamSegueErrorDialog
 
         property bool quitAfter: false
+        // Whether the PC had answered before it went wrong. There may have been no picture yet.
+        property bool started: false
+
+        title: started ? qsTr("The stream ended") : qsTr("The stream couldn't start")
+        helpUrl: window.troubleshootingUrl
+        page: stackView.currentItem
 
         onClosed: {
             if (quitAfter) {

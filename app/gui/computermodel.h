@@ -92,6 +92,7 @@ private slots:
     void handlePairingCompleted(NvComputer* computer, QString error, int attempt);
 
 private:
+    static QString details(const NvComputer* computer);
     void stopWaking(const QString& uuid);
 
     QVector<NvComputer*> m_Computers;

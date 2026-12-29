@@ -286,7 +286,7 @@ echo DEBUG: Forcing entry into compilation section after qmake
     rem For x64 builds, use the simpler approach
     if exist "%SOURCE_ROOT%\scripts\jom.exe" (
         echo DEBUG: Using jom.exe for build
-        %SOURCE_ROOT%\scripts\jom.exe %BUILD_CONFIG%
+        %SOURCE_ROOT%\scripts\jom.exe %JOM_ARGS% %BUILD_CONFIG%
     ) else (
         echo DEBUG: Using nmake for build
         rem Capture nmake output to a log file for debugging
@@ -302,11 +302,11 @@ echo DEBUG: Forcing entry into compilation section after qmake
 
 rem Verify the build actually produced something
 echo Verifying build output...
-echo DEBUG: Checking if Pheme.exe exists at app\%BUILD_CONFIG%\Pheme.exe
-if exist "app\%BUILD_CONFIG%\Pheme.exe" (
-    echo SUCCESS: Pheme.exe was built successfully
+echo DEBUG: Checking if OpossumPlay.exe exists at app\%BUILD_CONFIG%\OpossumPlay.exe
+if exist "app\%BUILD_CONFIG%\OpossumPlay.exe" (
+    echo SUCCESS: OpossumPlay.exe was built successfully
 ) else (
-    echo ERROR: Pheme.exe was not found after build!
+    echo ERROR: OpossumPlay.exe was not found after build!
     echo Contents of app directory:
     dir app /s 2>nul
     echo Contents of current directory:
@@ -320,14 +320,14 @@ rem Debug: Check what was actually built
 echo Checking build output:
 dir "app\%BUILD_CONFIG%\*.exe" 2>nul
 if !ERRORLEVEL! NEQ 0 echo No exe files found in app\%BUILD_CONFIG%
-if exist "app\%BUILD_CONFIG%\Pheme.exe" (
-    echo Pheme.exe found, checking architecture...
-    file "app\%BUILD_CONFIG%\Pheme.exe" 2>nul
+if exist "app\%BUILD_CONFIG%\OpossumPlay.exe" (
+    echo OpossumPlay.exe found, checking architecture...
+    file "app\%BUILD_CONFIG%\OpossumPlay.exe" 2>nul
     if !ERRORLEVEL! NEQ 0 echo file command not available
-    dumpbin /headers "app\%BUILD_CONFIG%\Pheme.exe" 2>nul | findstr "machine" 2>nul
+    dumpbin /headers "app\%BUILD_CONFIG%\OpossumPlay.exe" 2>nul | findstr "machine" 2>nul
     if !ERRORLEVEL! NEQ 0 echo dumpbin not available
 ) else (
-    echo ERROR: Pheme.exe was not built!
+    echo ERROR: OpossumPlay.exe was not built!
     dir "app\*" /s 2>nul
     if !ERRORLEVEL! NEQ 0 echo No files in app directory
 )
@@ -340,12 +340,17 @@ for /r "%BUILD_FOLDER%" %%f in (*.pdb) do (
 )
 copy %SOURCE_ROOT%\libs\windows\lib\%ARCH%\*.pdb %SYMBOLS_FOLDER%
 if !ERRORLEVEL! NEQ 0 goto Error
-7z a %SYMBOLS_FOLDER%\PhemeDebuggingSymbols-%ARCH%-%VERSION%.zip %SYMBOLS_FOLDER%\*.pdb
-if !ERRORLEVEL! NEQ 0 goto Error
+where 7z >nul 2>&1
+if !ERRORLEVEL! EQU 0 (
+    7z a %SYMBOLS_FOLDER%\OpossumPlayDebuggingSymbols-%ARCH%-%VERSION%.zip %SYMBOLS_FOLDER%\*.pdb
+    if !ERRORLEVEL! NEQ 0 goto Error
+)
 
 echo Copying DLL dependencies
 copy %SOURCE_ROOT%\libs\windows\lib\%ARCH%\*.dll %DEPLOY_FOLDER%
 if !ERRORLEVEL! NEQ 0 goto Error
+rem The Discord status is off (see app.pro), so its library isn't shipped
+if exist %DEPLOY_FOLDER%\discord-rpc.dll del %DEPLOY_FOLDER%\discord-rpc.dll
 
 echo Copying AntiHooking.dll
 copy %BUILD_FOLDER%\AntiHooking\%BUILD_CONFIG%\AntiHooking.dll %DEPLOY_FOLDER%
@@ -374,7 +379,7 @@ if not x%QT_PATH:\5.=%==x%QT_PATH% (
 )
 
 echo Deploying Qt dependencies
-%WINDEPLOYQT_CMD% --dir %DEPLOY_FOLDER% --%BUILD_CONFIG% --qmldir %SOURCE_ROOT%\app\gui --no-opengl-sw --no-compiler-runtime --no-sql %WINDEPLOYQT_ARGS% %BUILD_FOLDER%\app\%BUILD_CONFIG%\Pheme.exe
+%WINDEPLOYQT_CMD% --dir %DEPLOY_FOLDER% --%BUILD_CONFIG% --qmldir %SOURCE_ROOT%\app\gui --no-opengl-sw --no-compiler-runtime --no-sql %WINDEPLOYQT_ARGS% %BUILD_FOLDER%\app\%BUILD_CONFIG%\OpossumPlay.exe
 if !ERRORLEVEL! NEQ 0 goto Error
 
 echo Deleting unused styles
@@ -391,7 +396,7 @@ rmdir /s /q %DEPLOY_FOLDER%\qml\QtQuick\NativeStyle
 
 if "%SIGN%"=="1" (
     echo Signing deployed binaries
-    set FILES_TO_SIGN=%BUILD_FOLDER%\app\%BUILD_CONFIG%\Pheme.exe
+    set FILES_TO_SIGN=%BUILD_FOLDER%\app\%BUILD_CONFIG%\OpossumPlay.exe
     for /r "%DEPLOY_FOLDER%" %%f in (*.dll *.exe) do (
         set FILES_TO_SIGN=!FILES_TO_SIGN! %%f
     )
@@ -402,11 +407,12 @@ if "%SIGN%"=="1" (
 echo Building MSI
 set DEPLOY_FOLDER=%DEPLOY_FOLDER%
 set BUILD_FOLDER=%BUILD_FOLDER%
-msbuild %SOURCE_ROOT%\wix\Artemis\Artemis.wixproj -Restore /p:Configuration=%BUILD_CONFIG% /p:Platform=%ARCH% /p:OutputPath=%INSTALLER_FOLDER%\ /p:DEPLOY_FOLDER=%DEPLOY_FOLDER% /p:BUILD_FOLDER=%BUILD_FOLDER%
+if not defined MSBUILD_CMD set MSBUILD_CMD=msbuild
+%MSBUILD_CMD% %SOURCE_ROOT%\wix\Artemis\Artemis.wixproj -Restore /p:Configuration=%BUILD_CONFIG% /p:Platform=%ARCH% /p:OutputPath=%INSTALLER_FOLDER%\ /p:DEPLOY_FOLDER=%DEPLOY_FOLDER% /p:BUILD_FOLDER=%BUILD_FOLDER%
 if !ERRORLEVEL! NEQ 0 goto Error
 
 echo Copying application binary to deployment directory
-copy %BUILD_FOLDER%\app\%BUILD_CONFIG%\Pheme.exe %DEPLOY_FOLDER%\Pheme.exe
+copy %BUILD_FOLDER%\app\%BUILD_CONFIG%\OpossumPlay.exe %DEPLOY_FOLDER%\OpossumPlay.exe
 if !ERRORLEVEL! NEQ 0 goto Error
 
 echo Building portable package
@@ -414,18 +420,23 @@ rem This must be done after WiX harvesting and signing, since the VCRT dlls are 
 rem and should not be harvested for inclusion in the full installer
 copy "%VC_REDIST_DLL_PATH%\*.dll" %DEPLOY_FOLDER%
 if !ERRORLEVEL! NEQ 0 goto Error
-rem This file tells Pheme that it's a portable installation
+rem This file tells Opossum Play that it's a portable installation
 echo. > %DEPLOY_FOLDER%\portable.dat
 if !ERRORLEVEL! NEQ 0 goto Error
-7z a %INSTALLER_FOLDER%\PhemePortable-%ARCH%-%VERSION%.zip %DEPLOY_FOLDER%\*
+where 7z >nul 2>&1
+if !ERRORLEVEL! EQU 0 (
+    7z a %INSTALLER_FOLDER%\OpossumPlayPortable-%ARCH%-%VERSION%.zip %DEPLOY_FOLDER%\*
+) else (
+    powershell -NoProfile -Command "$names = (Get-ChildItem '%DEPLOY_FOLDER%').Name; & $env:SystemRoot\System32\tar.exe -a -cf '%INSTALLER_FOLDER%\OpossumPlayPortable-%ARCH%-%VERSION%.zip' -C '%DEPLOY_FOLDER%' $names; exit $LASTEXITCODE"
+)
 if !ERRORLEVEL! NEQ 0 goto Error
 
-echo Build successful for Pheme v%VERSION% %ARCH% binaries!
+echo Build successful for Opossum Play v%VERSION% %ARCH% binaries!
 exit /b 0
 
 :Error
 echo Build failed!
-exit /b !ERRORLEVEL!
+exit /b 1
 
 :CheckQmakeResult
 echo DEBUG: qmake returned with exit code: %ERRORLEVEL%

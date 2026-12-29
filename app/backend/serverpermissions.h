@@ -65,18 +65,11 @@ public:
     Q_INVOKABLE static QString formatPermissions(quint32 permissions, bool showHex = true);
     
     /**
-     * @brief Get detailed permissions breakdown
+     * @brief What the PC lets this device do and what not, for the user
      * @param permissions Permission flags value
-     * @return Multi-line string with detailed permission breakdown
+     * @return A line of what is allowed and one of what isn't; one of them when the other is empty
      */
-    Q_INVOKABLE static QString getDetailedPermissions(quint32 permissions);
-    
-    /**
-     * @brief Get detailed permissions breakdown with HTML formatting
-     * @param permissions Permission flags value
-     * @return HTML formatted string with detailed permission breakdown
-     */
-    Q_INVOKABLE static QString getDetailedPermissionsHtml(quint32 permissions);
+    static QString describe(quint32 permissions);
 
 private:
     static QString getPermissionName(PermissionFlags flag);

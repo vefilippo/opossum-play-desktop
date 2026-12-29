@@ -167,17 +167,32 @@
 <context>
     <name>CliPair</name>
     <message>
-        <location filename="../gui/CliPair.qml" line="+11"/>
+        <location filename="../gui/CliPair.qml" line="+13"/>
         <source>Establishing connection to PC...</source>
         <translation>Connessione al PC in corso...</translation>
     </message>
     <message>
         <location line="+4"/>
-        <source>Pairing... Please enter &apos;%1&apos; on %2.</source>
-        <translation>Associazione… Inserisci &apos;%1&apos; su %2.</translation>
+        <source>Pair with %1</source>
+        <translation>Associa %1</translation>
     </message>
     <message>
-        <location line="+68"/>
+        <location line="+1"/>
+        <source>Enter this PIN on the PC.</source>
+        <translation>Inserisci questo PIN sul PC.</translation>
+    </message>
+    <message>
+        <location line="+42"/>
+        <source>Pairing</source>
+        <translation>Associazione</translation>
+    </message>
+    <message>
+        <location line="+7"/>
+        <source>Paired</source>
+        <translation>Associato</translation>
+    </message>
+    <message>
+        <location line="+1"/>
         <source>Pairing completed successfully</source>
         <translation>Associazione completata</translation>
     </message>
@@ -185,7 +200,7 @@
 <context>
     <name>CliQuitStreamSegue</name>
     <message>
-        <location filename="../gui/CliQuitStreamSegue.qml" line="+12"/>
+        <location filename="../gui/CliQuitStreamSegue.qml" line="+14"/>
         <source>Establishing connection to PC...</source>
         <translation>Connessione al PC in corso...</translation>
     </message>
@@ -194,11 +209,16 @@
         <source>Quitting app...</source>
         <translation>Chiusura applicazione...</translation>
     </message>
+    <message>
+        <location line="+24"/>
+        <source>The game wasn&apos;t quit</source>
+        <translation>Il gioco non è stato chiuso</translation>
+    </message>
 </context>
 <context>
     <name>CliStartStreamSegue</name>
     <message>
-        <location filename="../gui/CliStartStreamSegue.qml" line="+11"/>
+        <location filename="../gui/CliStartStreamSegue.qml" line="+13"/>
         <source>Establishing connection to PC...</source>
         <translation>Connessione al PC in corso...</translation>
     </message>
@@ -208,9 +228,34 @@
         <translation>Caricamento lista applicazioni...</translation>
     </message>
     <message>
-        <location line="+63"/>
-        <source>Are you sure you want to quit %1? Any unsaved progress will be lost.</source>
-        <translation>Sei sicuro di voler chiudere %1? I progressi non salvati verranno persi.</translation>
+        <location line="+47"/>
+        <source>The stream couldn&apos;t start</source>
+        <translation>Lo streaming non è partito</translation>
+    </message>
+    <message>
+        <location line="+20"/>
+        <source>Quit %1?</source>
+        <translation>Chiudere %1?</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Quit the running game?</source>
+        <translation>Chiudere il gioco aperto?</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Unsaved progress is lost.</source>
+        <translation>I progressi non salvati andranno persi.</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Quit game</source>
+        <translation>Chiudi il gioco</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Cancel</source>
+        <translation>Annulla</translation>
     </message>
 </context>
 <context>
@@ -249,41 +294,109 @@
 <context>
     <name>ComputerModel</name>
     <message>
-        <location filename="../gui/computermodel.cpp" line="+73"/>
+        <location filename="../gui/computermodel.cpp" line="+32"/>
+        <source>This PC</source>
+        <translation>Questo PC</translation>
+    </message>
+    <message>
+        <location line="+2"/>
         <source>Online</source>
         <translation>Online</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="+0"/>
         <source>Offline</source>
         <translation>Offline</translation>
     </message>
     <message>
-        <location line="+3"/>
-        <location line="+12"/>
-        <location line="+13"/>
-        <location line="+9"/>
-        <location line="+5"/>
+        <location line="+0"/>
+        <location line="+2"/>
         <source>Unknown</source>
         <translation>Sconosciuto</translation>
     </message>
     <message>
-        <location line="-33"/>
-        <source>Paired</source>
-        <translation>Associata</translation>
+        <location line="-1"/>
+        <source>Paired: %1</source>
+        <translation>Associato: %1</translation>
     </message>
     <message>
+        <location line="+0"/>
         <location line="+3"/>
-        <source>Unpaired</source>
-        <translation>Non associata</translation>
+        <source>Yes</source>
+        <translation>Sì</translation>
+    </message>
+    <message>
+        <location line="-2"/>
+        <source>No</source>
+        <translation>No</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Running game: %1</source>
+        <translation>Gioco in corso: %1</translation>
     </message>
     <message>
         <location line="+10"/>
-        <source>═══ COMPUTER INFORMATION ═══</source>
-        <translation>═══ COMPUTER ═══</translation>
+        <source>In use: %1</source>
+        <translation>In uso: %1</translation>
     </message>
     <message>
         <location line="+1"/>
+        <source>On this network: %1</source>
+        <translation>In questa rete: %1</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>From the internet: %1</source>
+        <translation>Da internet: %1</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>IPv6: %1</source>
+        <translation>IPv6: %1</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Added by you: %1</source>
+        <translation>Aggiunto da te: %1</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>HTTPS port: %1</source>
+        <translation>Porta HTTPS: %1</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Addresses</source>
+        <translation>Indirizzi</translation>
+    </message>
+    <message>
+        <location line="+5"/>
+        <source>What this device may do</source>
+        <translation>Cosa può fare questo dispositivo</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>PC commands</source>
+        <translation>Comandi del PC</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>For troubleshooting</source>
+        <translation>Per risolvere i problemi</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>ID: %1</source>
+        <translation>ID: %1</translation>
+    </message>
+    <message>
+        <location line="+2"/>
+        <source>MAC address: %1</source>
+        <translation>Indirizzo MAC: %1</translation>
+    </message>
+    <message>
+        <location line="-44"/>
         <source>Name: %1</source>
         <translation>Nome: %1</translation>
     </message>
@@ -293,84 +406,9 @@
         <translation>Stato: %1</translation>
     </message>
     <message>
-        <location line="+2"/>
-        <source>Running Game: %1</source>
-        <translation>Gioco in corso: %1</translation>
-    </message>
-    <message>
-        <location line="+1"/>
+        <location line="+4"/>
         <source>None</source>
         <translation>Nessuno</translation>
-    </message>
-    <message>
-        <location line="+4"/>
-        <source>═══ NETWORK INFORMATION ═══</source>
-        <translation>═══ RETE ═══</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Active Address: %1</source>
-        <translation>Indirizzo attivo: %1</translation>
-    </message>
-    <message>
-        <location line="+8"/>
-        <source>═══ SYSTEM INFORMATION ═══</source>
-        <translation>═══ SISTEMA ═══</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>UUID: %1</source>
-        <translation>UUID: %1</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>═══ SERVER CAPABILITIES ═══</source>
-        <translation>═══ FUNZIONI DEL SERVER ═══</translation>
-    </message>
-    <message>
-        <location line="+10"/>
-        <source>═══ SERVER COMMANDS ═══</source>
-        <translation>═══ COMANDI DEL SERVER ═══</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Available Commands: %1</source>
-        <translation>Comandi disponibili: %1</translation>
-    </message>
-    <message>
-        <location line="-24"/>
-        <source>Local Address: %1</source>
-        <translation>Indirizzo locale: %1</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Remote Address: %1</source>
-        <translation>Indirizzo remoto: %1</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>IPv6 Address: %1</source>
-        <translation>Indirizzo IPv6: %1</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Manual Address: %1</source>
-        <translation>Indirizzo manuale: %1</translation>
-    </message>
-    <message>
-        <location line="+6"/>
-        <source>MAC Address: %1</source>
-        <translation>Indirizzo MAC: %1</translation>
-    </message>
-    <message>
-        <location line="-17"/>
-        <source>Pair State: %1</source>
-        <translation>Stato dell&apos;associazione: %1</translation>
-    </message>
-    <message>
-        <location line="+12"/>
-        <source>HTTPS Port: %1</source>
-        <translation>Porta HTTPS: %1</translation>
     </message>
 </context>
 <context>
@@ -429,12 +467,12 @@
 <context>
     <name>ConsoleDialogs</name>
     <message>
-        <location filename="../gui/home/ConsoleDialogs.qml" line="+100"/>
+        <location filename="../gui/home/ConsoleDialogs.qml" line="+108"/>
         <source>%1 isn&apos;t supported</source>
         <translation>%1: software non supportato</translation>
     </message>
     <message>
-        <location line="+113"/>
+        <location line="+101"/>
         <source>%1 wasn&apos;t paired</source>
         <translation>Impossibile associare %1</translation>
     </message>
@@ -464,12 +502,12 @@
         <translation>Alcune porte sono bloccate</translation>
     </message>
     <message>
-        <location line="-128"/>
+        <location line="-116"/>
         <source>This version of Opossum Play doesn&apos;t support the PC&apos;s streaming software. Update Opossum Play, or install Apollo on the PC.</source>
         <translation>Questa versione di Opossum Play non supporta il software di streaming del PC. Aggiorna Opossum Play o installa Apollo sul PC.</translation>
     </message>
     <message>
-        <location line="+122"/>
+        <location line="+110"/>
         <source>None of Opossum Play&apos;s test servers can be reached from this computer. Check your Internet connection or try again later.</source>
         <translation>Nessuno dei server di prova di Opossum Play è raggiungibile da questo computer. Controlla la connessione a Internet o riprova più tardi.</translation>
     </message>
@@ -1121,6 +1159,14 @@
     </message>
 </context>
 <context>
+    <name>KitMessage</name>
+    <message>
+        <location filename="../gui/kit/KitMessage.qml" line="+15"/>
+        <source>Help</source>
+        <translation>Aiuto</translation>
+    </message>
+</context>
+<context>
     <name>NvHTTP</name>
     <message>
         <location filename="../backend/nvhttp.cpp" line="+449"/>
@@ -1175,19 +1221,19 @@
 <context>
     <name>PictureGroup</name>
     <message>
-        <location filename="../gui/settings/PictureGroup.qml" line="+27"/>
-        <location line="+116"/>
+        <location filename="../gui/settings/PictureGroup.qml" line="+26"/>
+        <location line="+99"/>
         <source>Resolution</source>
         <translation>Risoluzione</translation>
     </message>
     <message>
-        <location line="-114"/>
-        <location line="+134"/>
+        <location line="-97"/>
+        <location line="+117"/>
         <source>Frames per second</source>
         <translation>Fotogrammi al secondo</translation>
     </message>
     <message>
-        <location line="-106"/>
+        <location line="-91"/>
         <source>To test the connection, choose a PC on the first screen.</source>
         <translation>Per provare la connessione, scegli un PC nella prima schermata.</translation>
     </message>
@@ -1207,7 +1253,7 @@
         <translation>La prova usa %1.</translation>
     </message>
     <message>
-        <location line="+50"/>
+        <location line="+35"/>
         <source>Picture</source>
         <translation>Immagine</translation>
     </message>
@@ -1365,14 +1411,8 @@
         <translation>Connessione fallita verso %1</translation>
     </message>
     <message>
-        <location filename="../cli/quitstream.cpp" line="+12"/>
-        <location filename="../cli/startstream.cpp" line="-44"/>
-        <source>Computer %1 has not been paired. Please open Moonlight to pair before streaming.</source>
-        <translation>Il computer %1 non è associato. Apri Moonlight e associalo prima dello streaming.</translation>
-    </message>
-    <message>
-        <location line="+14"/>
-        <location filename="../cli/startstream.cpp" line="+37"/>
+        <location filename="../cli/quitstream.cpp" line="+26"/>
+        <location filename="../cli/startstream.cpp" line="-7"/>
         <source>Quitting app failed, reason: %1</source>
         <translation>Uscita dall&apos;applicazione fallita, motivo: %1</translation>
     </message>
@@ -1383,8 +1423,10 @@
     </message>
     <message>
         <location filename="../cli/listapps.cpp" line="+108"/>
-        <source>Computer %1 has not been paired. Please open Moonlight to pair before retrieving games list.</source>
-        <translation>Il computer %1 non è associato. Apri Moonlight e associalo prima di recuperare la lista dei giochi.</translation>
+        <location filename="../cli/quitstream.cpp" line="-14"/>
+        <location filename="../cli/startstream.cpp" line="-48"/>
+        <source>Computer %1 has not been paired. Open Opossum Play and pair it first.</source>
+        <translation>Il PC %1 non è associato. Associalo da Opossum Play, poi riprova.</translation>
     </message>
 </context>
 <context>
@@ -1451,9 +1493,24 @@
 <context>
     <name>QuitSegue</name>
     <message>
-        <location filename="../gui/QuitSegue.qml" line="+16"/>
+        <location filename="../gui/QuitSegue.qml" line="+59"/>
         <source>Quitting %1...</source>
         <translation>Chiusura %1...</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>Quitting the game...</source>
+        <translation>Chiusura del gioco...</translation>
+    </message>
+    <message>
+        <location line="+6"/>
+        <source>%1 wasn&apos;t quit</source>
+        <translation>%1 non è stato chiuso</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>The game wasn&apos;t quit</source>
+        <translation>Il gioco non è stato chiuso</translation>
     </message>
 </context>
 <context>
@@ -1498,99 +1555,69 @@
 <context>
     <name>ServerPermissions</name>
     <message>
-        <location filename="../backend/serverpermissions.cpp" line="+79"/>
-        <source>✓ Enabled</source>
-        <translation>✓ Sì</translation>
-    </message>
-    <message>
-        <location line="+0"/>
-        <source>✗ Disabled</source>
-        <translation>✗ No</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>INPUT CAPABILITIES</source>
-        <translation>CONTROLLI</translation>
+        <location filename="../backend/serverpermissions.cpp" line="+80"/>
+        <source>controller</source>
+        <translation>controller</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>─────────────────</source>
-        <translation>─────────────────</translation>
+        <source>touch</source>
+        <translation>touch</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>Controller</source>
-        <translation>Controller</translation>
+        <source>pen</source>
+        <translation>penna</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>Touch</source>
-        <translation>Touch</translation>
+        <source>mouse</source>
+        <translation>mouse</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>Pen</source>
-        <translation>Penna</translation>
+        <source>keyboard</source>
+        <translation>tastiera</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>Mouse</source>
-        <translation>Mouse</translation>
+        <source>copying its clipboard</source>
+        <translation>copiare i suoi appunti</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>Keyboard</source>
-        <translation>Tastiera</translation>
-    </message>
-    <message>
-        <location line="+5"/>
-        <source>SYSTEM CAPABILITIES</source>
-        <translation>SISTEMA</translation>
+        <source>sending it your clipboard</source>
+        <translation>mandargli i tuoi appunti</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>──────────────────</source>
-        <translation>──────────────────</translation>
+        <source>PC commands</source>
+        <translation>comandi del PC</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>Clipboard Read</source>
-        <translation>Lettura degli appunti</translation>
+        <source>seeing its games</source>
+        <translation>vedere i suoi giochi</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>Clipboard Write</source>
-        <translation>Scrittura degli appunti</translation>
+        <source>joining a running game</source>
+        <translation>entrare in un gioco in corso</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>Server Commands</source>
-        <translation>Comandi del server</translation>
+        <source>starting games</source>
+        <translation>avviare i giochi</translation>
     </message>
     <message>
-        <location line="+5"/>
-        <source>APP MANAGEMENT</source>
-        <translation>GESTIONE DELLE APP</translation>
+        <location line="+4"/>
+        <source>Allowed: %1</source>
+        <translation>Permesso: %1</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <source>─────────────</source>
-        <translation>─────────────</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>List Apps</source>
-        <translation>Elenco delle app</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>View Streams</source>
-        <translation>Visione degli streaming</translation>
-    </message>
-    <message>
-        <location line="+1"/>
-        <source>Launch Apps</source>
-        <translation>Avvio delle app</translation>
+        <location line="+3"/>
+        <source>Not allowed: %1</source>
+        <translation>Non permesso: %1</translation>
     </message>
 </context>
 <context>
@@ -1598,12 +1625,12 @@
     <message>
         <location filename="../streaming/session.cpp" line="+130"/>
         <source>No video received from host.</source>
-        <translation>Nessun video ricevuto dall&apos;host.</translation>
+        <translation>Dal PC non arriva nessuna immagine.</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Check your firewall and port forwarding rules for port(s): %1</source>
-        <translation>Controlla le regole del firewall e inoltro porte per le porte: %1</translation>
+        <translation>Controlla le regole del firewall e l&apos;inoltro delle porte: %1</translation>
     </message>
     <message>
         <location line="+5"/>
@@ -1613,22 +1640,22 @@
     <message>
         <location line="+6"/>
         <source>Something went wrong on your host PC when starting the stream.</source>
-        <translation>Qualcosa non ha funzionato sul tuo PC host all&apos;avvio dello streaming.</translation>
+        <translation>Qualcosa è andato storto sul PC all&apos;avvio dello streaming.</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Make sure you don&apos;t have any DRM-protected content open on your host PC. You can also try restarting your host PC.</source>
-        <translation>Assicurati di non avere nessun contenuto protetto da DRM aperto sul tuo PC host. Puoi anche provare a riavviare il PC host.</translation>
+        <translation>Controlla che sul PC non siano aperti contenuti protetti da DRM. Puoi anche provare a riavviarlo.</translation>
     </message>
     <message>
         <location line="+5"/>
         <source>The host PC reported a fatal video encoding error.</source>
-        <translation>Il PC host ha segnalato un errore fatale di codifica video.</translation>
+        <translation>Il PC ha segnalato un errore grave nella codifica del video.</translation>
     </message>
     <message>
         <location line="+1"/>
         <source>Try disabling HDR mode, changing the streaming resolution, or changing your host PC&apos;s display resolution.</source>
-        <translation>Prova a disabilitare la modalità HDR, modificare la risoluzione dello streaming o la risoluzione del display del tuo PC host.</translation>
+        <translation>Prova a disattivare l&apos;HDR, a cambiare la risoluzione dello streaming o quella dello schermo del PC.</translation>
     </message>
     <message>
         <location line="+8"/>
@@ -1641,12 +1668,7 @@
         <translation>Codice di errore: %1</translation>
     </message>
     <message>
-        <location line="+1232"/>
-        <source>The version of GeForce Experience on %1 is not supported by this build of Moonlight. You must update Moonlight to stream from %1.</source>
-        <translation>La versione di GeForce Experience su %1 non è supportata da questa versione di Moonlight. Aggiorna Moonlight per fare streaming da %1.</translation>
-    </message>
-    <message>
-        <location line="+5"/>
+        <location line="+1242"/>
         <source>Your selection to enable remote desktop mouse mode may cause problems in games.</source>
         <translation>La tua selezione di modalità del mouse su desktop remoto potrebbe provocare problemi nei giochi.</translation>
     </message>
@@ -1658,27 +1680,27 @@
     <message>
         <location line="+37"/>
         <source>Your host PC doesn&apos;t support encoding HEVC.</source>
-        <translation>Il tuo PC host non supporta la codifica HEVC.</translation>
+        <translation>Il PC con i giochi non supporta la codifica HEVC.</translation>
     </message>
     <message>
         <location line="+17"/>
         <source>Using software decoding due to your selection to force HEVC without GPU support. This may cause poor streaming performance.</source>
-        <translation>Decodifica software in uso per la selezione dell&apos;uso forzato di HEVC senza supporto GPU. Questo potrebbe provocare performance scadenti di streaming.</translation>
+        <translation>Hai scelto di forzare HEVC, ma la GPU non lo supporta: la decodifica è software e lo streaming potrebbe funzionare male.</translation>
     </message>
     <message>
         <location line="-48"/>
         <source>Your host software or GPU doesn&apos;t support encoding AV1.</source>
-        <translation>Il software host o GPU non supporta la codifica AV1.</translation>
+        <translation>Il software o la GPU del PC con i giochi non supporta la codifica AV1.</translation>
     </message>
     <message>
         <location line="+24"/>
         <source>Using software decoding due to your selection to force AV1 without GPU support. This may cause poor streaming performance.</source>
-        <translation>Decodifica software in uso a causa della selezione dell&apos;uso forzato dell&apos;AV1 senza il supporto GPU. Questo può causare prestazioni di streaming scarse.</translation>
+        <translation>Hai scelto di forzare AV1, ma la GPU non lo supporta: la decodifica è software e lo streaming potrebbe funzionare male.</translation>
     </message>
     <message>
         <location line="+66"/>
         <source>Your host PC doesn&apos;t support HDR streaming.</source>
-        <translation>Il PC host non supporta lo streaming HDR.</translation>
+        <translation>Il PC con i giochi non supporta lo streaming HDR.</translation>
     </message>
     <message>
         <location line="-8"/>
@@ -1698,7 +1720,7 @@
     <message>
         <location line="+60"/>
         <source>Your host PC and client PC don&apos;t support the same HDR video codecs.</source>
-        <translation>Il PC host e il PC client non supportano gli stessi codec video HDR.</translation>
+        <translation>Il PC con i giochi e questo dispositivo non hanno codec video HDR in comune.</translation>
     </message>
     <message>
         <location line="+93"/>
@@ -1706,17 +1728,29 @@
         <translation>Le risoluzioni video oltre il 4K non sono supportate dal codec H.264.</translation>
     </message>
     <message>
-        <location line="+427"/>
+        <location line="+428"/>
         <source>Host returned error: %1</source>
-        <translation>L&apos;host ha restituito un errore: %1</translation>
+        <translation>Il PC ha risposto con un errore: %1</translation>
     </message>
     <message>
-        <location line="-604"/>
+        <location line="-605"/>
         <source>Using software decoding due to your selection to force H.264 without GPU support. This may cause poor streaming performance.</source>
-        <translation>Decodifica software in uso per la selezione dell&apos;uso forzato di H.264 senza supporto GPU. Questo potrebbe provocare performance scadenti di streaming.</translation>
+        <translation>Hai scelto di forzare H.264, ma la GPU non lo supporta: la decodifica è software e lo streaming potrebbe funzionare male.</translation>
     </message>
     <message>
-        <location line="-630"/>
+        <location line="-1254"/>
+        <source>Slow connection to PC
+Reduce your bitrate</source>
+        <translation>Connessione al PC lenta
+Riduci il bitrate</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Poor connection to PC</source>
+        <translation>Connessione al PC instabile</translation>
+    </message>
+    <message>
+        <location line="+619"/>
         <source>Nothing to send</source>
         <translation>Niente da inviare</translation>
     </message>
@@ -1731,9 +1765,14 @@
         <translation>%1 non è più su questo PC</translation>
     </message>
     <message>
-        <location line="+617"/>
+        <location line="+534"/>
+        <source>The version of GeForce Experience on %1 is not supported by this build of Opossum Play. You must update Opossum Play to stream from %1.</source>
+        <translation>Questa versione di Opossum Play non supporta la versione di GeForce Experience su %1. Aggiorna Opossum Play per giocare da %1.</translation>
+    </message>
+    <message>
+        <location line="+87"/>
         <source>Your host PC and client PC don&apos;t support the same video codecs. This may cause poor streaming performance.</source>
-        <translation>Il tuo PC host e il PC client non supportano gli stessi codificatori video. Questo potrebbe provocare performance scadenti di streaming.</translation>
+        <translation>Il PC con i giochi e questo dispositivo non hanno codec video in comune. Lo streaming potrebbe funzionare male.</translation>
     </message>
     <message>
         <location line="+3"/>
@@ -1744,7 +1783,7 @@
         <location line="+44"/>
         <location line="+18"/>
         <source>Using software decoding due to your selection to force HDR without GPU support. This may cause poor streaming performance.</source>
-        <translation>Decoding software in uso secondo la tua preferenza del forzare HDR senza il supporto della GPU. Questo potrebbe causare prestazioni scadenti.</translation>
+        <translation>Hai scelto di forzare l&apos;HDR, ma la GPU non lo supporta: la decodifica è software e lo streaming potrebbe funzionare male.</translation>
     </message>
     <message>
         <location line="-6"/>
@@ -1754,17 +1793,17 @@
     <message>
         <location line="+22"/>
         <source>Your host PC doesn&apos;t support YUV 4:4:4 streaming.</source>
-        <translation>Il tuo PC host non supporta lo streaming YUV 4:4:4.</translation>
+        <translation>Il PC con i giochi non supporta lo streaming YUV 4:4:4.</translation>
     </message>
     <message>
         <location line="+8"/>
         <source>Your host PC doesn&apos;t support YUV 4:4:4 streaming for selected video codec.</source>
-        <translation>Il tuo pc host non supporta lo streaming YUV 4:4:4 per il codec video selezionato.</translation>
+        <translation>Il PC con i giochi non supporta lo streaming YUV 4:4:4 con il codec video scelto.</translation>
     </message>
     <message>
         <location line="+15"/>
         <source>Using software decoding due to your selection to force YUV 4:4:4 without GPU support. This may cause poor streaming performance.</source>
-        <translation>Il decoding software è in uso in quanto hai scelto di forzare YUV 4:4:4 senza il supporto da parte della GPU. Questo potrebbe causare prestazioni di streaming scadenti.</translation>
+        <translation>Hai scelto di forzare YUV 4:4:4, ma la GPU non lo supporta: la decodifica è software e lo streaming potrebbe funzionare male.</translation>
     </message>
     <message>
         <location line="+6"/>
@@ -1788,13 +1827,13 @@
     </message>
     <message>
         <location line="+5"/>
-        <source>An attached gamepad has no mapping and won&apos;t be usable. Visit the Moonlight help to resolve this.</source>
-        <translation>Un controller connesso non ha mappatura e non sarà utilizzabile. Visita l&apos;aiuto di Moonlight per risolvere.</translation>
+        <source>An attached gamepad has no mapping and won&apos;t be usable. See Help on the home screen.</source>
+        <translation>Un controller collegato non ha una mappatura e non funzionerà. Apri l&apos;Aiuto nella prima schermata.</translation>
     </message>
     <message>
         <location line="+18"/>
         <source>Your host PC&apos;s GPU doesn&apos;t support streaming video resolutions over 4K.</source>
-        <translation>La scheda video del tuo PC host non supporta lo streaming di risoluzioni video oltre i 4K.</translation>
+        <translation>La GPU del PC con i giochi non supporta lo streaming a risoluzioni oltre il 4K.</translation>
     </message>
     <message>
         <location line="+18"/>
@@ -1807,7 +1846,14 @@
         <translation>La selezione del codec e della decodifica hardware non sono compatibili. La scheda video di questo PC non supporta la decodifica per il codec scelto.</translation>
     </message>
     <message>
-        <location line="+589"/>
+        <location line="+337"/>
+        <source>Gamepad mouse mode active
+Long press Start to deactivate</source>
+        <translation>Il controller muove il mouse
+Tieni premuto Start per smettere</translation>
+    </message>
+    <message>
+        <location line="+253"/>
         <source>Microphone muted (Control+Option+Shift+K to unmute)</source>
         <translation>Microfono disattivato (Control+Option+Shift+K per riattivarlo)</translation>
     </message>
@@ -1822,27 +1868,29 @@
         <translation>Il microfono non viene trasmesso</translation>
     </message>
     <message>
-        <location line="+680"/>
+        <location line="+685"/>
         <source>Unable to initialize video decoder. Please check your streaming settings and try again.</source>
         <translation>Impossibile inizializzare il decoder video. Controlla le impostazioni di streaming e prova di nuovo.</translation>
     </message>
     <message>
-        <location line="-2377"/>
+        <location line="-2387"/>
         <source>The menu isn&apos;t available on this system</source>
         <translation>Il menu non è disponibile su questo sistema</translation>
     </message>
     <message>
         <location line="+249"/>
+        <location line="+559"/>
         <source>Copied from the PC</source>
         <translation>Copiato dal PC</translation>
     </message>
     <message>
-        <location line="+20"/>
+        <location line="-539"/>
+        <location line="+540"/>
         <source>Sent to the PC</source>
         <translation>Inviato al PC</translation>
     </message>
     <message>
-        <location line="-17"/>
+        <location line="-557"/>
         <source>Nothing to copy on the PC</source>
         <translation>Niente da copiare sul PC</translation>
     </message>
@@ -2166,12 +2214,12 @@
 <context>
     <name>SpeedTestDialog</name>
     <message>
-        <location filename="../gui/SpeedTestDialog.qml" line="+21"/>
+        <location filename="../gui/SpeedTestDialog.qml" line="+42"/>
         <source>Speed test: %1</source>
         <translation>Prova di velocità: %1</translation>
     </message>
     <message>
-        <location line="+26"/>
+        <location line="+13"/>
         <source>Testing %1 Mbps…</source>
         <translation>Prova a %1 Mbps…</translation>
     </message>
@@ -2181,22 +2229,27 @@
         <translation>%1 Mbps → ricevuti %2 Mbps, %3% persi, jitter %4 ms</translation>
     </message>
     <message>
-        <location line="+13"/>
+        <location line="+11"/>
         <source>Round trip: %1 ms · Recommended bitrate: %2 Mbps</source>
         <translation>Andata e ritorno: %1 ms · Bitrate consigliato: %2 Mbps</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+8"/>
         <source>Round trip: %1 ms · This connection loses too much even at 5 Mbps: streaming will stutter.</source>
         <translation>Andata e ritorno: %1 ms · Questa connessione perde troppi dati anche a 5 Mbps: l&apos;immagine andrà a scatti.</translation>
     </message>
     <message>
-        <location line="+24"/>
+        <location line="-35"/>
         <source>Measures how much of a stream gets from %1 to this device, at 5 to 80 Mbps. It takes up to 25 seconds. Don&apos;t run it while streaming.</source>
         <translation>Misura quanti dati arrivano da %1 a questo dispositivo, da 5 a 80 Mbps. Dura al massimo 25 secondi. Non farla mentre giochi.</translation>
     </message>
     <message>
-        <location line="+54"/>
+        <location line="+68"/>
+        <source>too much lost</source>
+        <translation>troppi persi</translation>
+    </message>
+    <message>
+        <location line="+36"/>
         <source>Test again</source>
         <translation>Riprova</translation>
     </message>
@@ -2206,22 +2259,22 @@
         <translation>Inizia</translation>
     </message>
     <message>
-        <location line="+9"/>
+        <location line="+16"/>
         <source>Use %1 Mbps</source>
         <translation>Usa %1 Mbps</translation>
     </message>
     <message>
-        <location line="+10"/>
+        <location line="-16"/>
         <source>Cancel</source>
         <translation>Annulla</translation>
     </message>
     <message>
-        <location line="+0"/>
+        <location line="-102"/>
         <source>Close</source>
         <translation>Chiudi</translation>
     </message>
     <message>
-        <location line="+4"/>
+        <location line="+106"/>
         <source>Cancelled.</source>
         <translation>Prova annullata.</translation>
     </message>
@@ -2500,50 +2553,64 @@
 <context>
     <name>StreamSegue</name>
     <message>
-        <location filename="../gui/StreamSegue.qml" line="+14"/>
+        <location filename="../gui/StreamSegue.qml" line="+202"/>
         <source>Resuming %1...</source>
         <translation>Ripristino %1...</translation>
     </message>
     <message>
-        <location line="+1"/>
-        <location line="+7"/>
+        <location line="+0"/>
         <source>Starting %1...</source>
         <translation>Avvio %1...</translation>
     </message>
     <message>
-        <location line="+6"/>
+        <location line="-173"/>
         <source>Starting %1 failed: Error %2</source>
         <translation>Avvio %1 fallito: Errore %2</translation>
     </message>
     <message>
-        <location line="+3"/>
+        <location line="-6"/>
+        <source>Connecting to the PC…</source>
+        <translation>Connessione al PC…</translation>
+    </message>
+    <message>
+        <location line="+9"/>
         <source>Check your firewall and port forwarding rules for port(s): %1</source>
-        <translation>Controlla le regole del tuo firewall e di inoltro porte: %1</translation>
+        <translation>Controlla le regole del firewall e l&apos;inoltro delle porte: %1</translation>
     </message>
     <message>
-        <location line="+48"/>
-        <source>This PC&apos;s Internet connection is blocking Moonlight. Streaming over the Internet may not work while connected to this network.</source>
-        <translation>La connessione ad Internet di questo PC blocca Moonlight. La trasmissione via Internet potrebbe non funzionare mentre sei connesso a questa rete.</translation>
+        <location line="+42"/>
+        <source>This PC&apos;s Internet connection is blocking Opossum Play. Streaming over the Internet may not work while connected to this network.</source>
+        <translation>La connessione Internet di questo PC blocca Opossum Play. Finché usi questa rete, lo streaming via Internet potrebbe non funzionare.</translation>
     </message>
     <message>
-        <location line="+85"/>
-        <source>Tip:</source>
-        <translation>Consiglio:</translation>
+        <location line="+103"/>
+        <source>Control+Option+Shift+</source>
+        <translation>Control+Option+Shift+</translation>
     </message>
     <message>
         <location line="+0"/>
-        <source>Press %1 to disconnect your session</source>
-        <translation>Premi %1 per disconnetterti dalla sessione</translation>
+        <source>Ctrl+Alt+Shift+</source>
+        <translation>Ctrl+Alt+Shift+</translation>
+    </message>
+    <message>
+        <location line="+3"/>
+        <source>Stream menu: %1 · Leave the game: %2</source>
+        <translation>Menu dello streaming: %1 · Esci dalla sessione: %2</translation>
     </message>
     <message>
         <location line="+1"/>
-        <source>Start+Select+L1+R1</source>
-        <translation>Start+Select+L1+R1</translation>
+        <source>Select+L1+R1+Y</source>
+        <translation>Select+L1+R1+Y</translation>
     </message>
     <message>
-        <location line="+0"/>
-        <source>Ctrl+Alt+Shift+Q</source>
-        <translation>Ctrl+Alt+Shift+Q</translation>
+        <location line="+1"/>
+        <source>Leave the game: %1</source>
+        <translation>Esci dalla sessione: %1</translation>
+    </message>
+    <message>
+        <location line="-4"/>
+        <source>Start+Select+L1+R1</source>
+        <translation>Start+Select+L1+R1</translation>
     </message>
 </context>
 <context>
@@ -2587,42 +2654,57 @@
 <context>
     <name>main</name>
     <message>
-        <location filename="../gui/main.qml" line="+307"/>
+        <location filename="../gui/main.qml" line="+331"/>
         <source>Hardware acceleration doesn&apos;t work on XWayland. Continuing on XWayland may result in poor streaming performance. Try running with QT_QPA_PLATFORM=wayland or switch to X11.</source>
-        <translation>L&apos;accelerazione hardware non funziona su XWayland. Continuando su XWayland potrebbe risultare in performance scadenti della trasmissione. Prova ad avviare con QT_QPA_PLATFORM=wayland o passa a X11.</translation>
+        <translation>L&apos;accelerazione hardware non funziona su XWayland. Se continui su XWayland, lo streaming potrebbe funzionare male. Prova ad avviare con QT_QPA_PLATFORM=wayland o passa a X11.</translation>
     </message>
     <message>
-        <location line="-8"/>
-        <source>No functioning hardware accelerated video decoder was detected by Pheme. Your streaming performance may be severely degraded in this configuration.</source>
-        <translation>Pheme non ha trovato un decoder video hardware. Lo streaming potrebbe funzionare molto peggio.</translation>
+        <location line="-10"/>
+        <source>No hardware decoding</source>
+        <translation>Nessuna decodifica hardware</translation>
     </message>
     <message>
-        <location line="+2"/>
-        <source>Click the Help button for more information on solving this problem.</source>
-        <translation>Premi il bottone Aiuto per avere informazioni su come risolvere questo problema.</translation>
+        <location line="+1"/>
+        <source>No functioning hardware accelerated video decoder was detected by Opossum Play. Your streaming performance may be severely degraded in this configuration.</source>
+        <translation>Opossum Play non ha trovato un decoder video hardware funzionante. Lo streaming potrebbe funzionare molto peggio.</translation>
     </message>
     <message>
         <location line="+8"/>
-        <source>Click the Help button for more information.</source>
-        <translation>Premi il bottone Aiuto per ulteriori informazioni.</translation>
-    </message>
-    <message>
-        <location line="+7"/>
-        <source>This version of Pheme isn&apos;t optimized for your PC. Please download the &apos;%1&apos; version of Pheme for the best streaming performance.</source>
-        <translation>Questa versione di Pheme non è ottimizzata per il tuo PC. Scarica la versione &apos;%1&apos; di Pheme per ottenere le prestazioni migliori.</translation>
+        <source>Hardware decoding is off on XWayland</source>
+        <translation>Su XWayland la decodifica hardware è disattivata</translation>
     </message>
     <message>
         <location line="+9"/>
-        <source>Pheme detected gamepads without a mapping:</source>
-        <translation>Pheme ha trovato dei controller senza mappatura:</translation>
+        <source>There is a better version for this PC</source>
+        <translation>C&apos;è una versione migliore per questo PC</translation>
     </message>
     <message>
-        <location line="+2"/>
-        <source>Click the Help button for information on how to map your gamepads.</source>
-        <translation>Premi il bottone Aiuto per informazioni su come effettuare la mappatura dei tuoi controller.</translation>
+        <location line="+1"/>
+        <source>This version of Opossum Play isn&apos;t optimized for your PC. Please download the &apos;%1&apos; version of Opossum Play for the best streaming performance.</source>
+        <translation>Questa versione di Opossum Play non è ottimizzata per il tuo PC. Scarica la versione &apos;%1&apos; di Opossum Play per ottenere le prestazioni migliori.</translation>
     </message>
     <message>
-        <location line="+7"/>
+        <location line="+1"/>
+        <source>Download</source>
+        <translation>Scarica</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Not now</source>
+        <translation>Non ora</translation>
+    </message>
+    <message>
+        <location line="+8"/>
+        <source>Controller not recognised</source>
+        <translation>Controller non riconosciuto</translation>
+    </message>
+    <message>
+        <location line="+1"/>
+        <source>Opossum Play detected gamepads without a mapping:</source>
+        <translation>Opossum Play ha trovato dei controller senza mappatura:</translation>
+    </message>
+    <message>
+        <location line="+8"/>
         <source>Quit Opossum Play?</source>
         <translation>Uscire da Opossum Play?</translation>
     </message>
@@ -2635,6 +2717,16 @@
         <location line="+1"/>
         <source>Cancel</source>
         <translation>Annulla</translation>
+    </message>
+    <message>
+        <location line="+17"/>
+        <source>The stream ended</source>
+        <translation>Lo streaming si è interrotto</translation>
+    </message>
+    <message>
+        <location line="+0"/>
+        <source>The stream couldn&apos;t start</source>
+        <translation>Lo streaming non è partito</translation>
     </message>
 </context>
 </TS>

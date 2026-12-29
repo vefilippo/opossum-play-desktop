@@ -214,8 +214,9 @@ void Session::clConnectionStatusUpdate(int connectionStatus)
     {
     case CONN_STATUS_POOR:
         s_ActiveSession->m_OverlayManager.updateOverlayText(Overlay::OverlayStatusUpdate,
-                                                            s_ActiveSession->m_StreamConfig.bitrate > 5000 ?
-                                                                "Slow connection to PC\nReduce your bitrate" : "Poor connection to PC");
+                                                            (s_ActiveSession->m_StreamConfig.bitrate > 5000 ?
+                                                                 tr("Slow connection to PC\nReduce your bitrate") :
+                                                                 tr("Poor connection to PC")).toUtf8().constData());
         s_ActiveSession->m_OverlayManager.setOverlayState(Overlay::OverlayStatusUpdate, true);
         break;
     case CONN_STATUS_OKAY:
@@ -1367,6 +1368,10 @@ bool Session::initialize()
         
         // Set up the ClipboardManager with the same HTTP client
         m_ClipboardManager->setConnection(m_Computer, httpClient);
+
+        // "Tell me when something is copied" in Settings
+        connect(m_ClipboardManager, &ClipboardManager::copiedFromPc, this, [this] { showNotice(tr("Copied from the PC")); });
+        connect(m_ClipboardManager, &ClipboardManager::sentToPc, this, [this] { showNotice(tr("Sent to the PC")); });
         
         SDL_LogInfo(SDL_LOG_CATEGORY_APPLICATION,
                     "ServerCommandManager and ClipboardManager initialized");
@@ -1387,7 +1392,7 @@ void Session::emitLaunchWarning(QString text)
 bool Session::validateLaunch(SDL_Window* testWindow)
 {
     if (!m_Computer->isSupportedServerVersion) {
-        emit displayLaunchError(tr("The version of GeForce Experience on %1 is not supported by this build of Moonlight. You must update Moonlight to stream from %1.").arg(m_Computer->name));
+        emit displayLaunchError(tr("The version of GeForce Experience on %1 is not supported by this build of Opossum Play. You must update Opossum Play to stream from %1.").arg(m_Computer->name));
         return false;
     }
 
@@ -1619,7 +1624,7 @@ bool Session::validateLaunch(SDL_Window* testWindow)
 
     // Check for unmapped gamepads
     if (!SdlInputHandler::getUnmappedGamepads().isEmpty()) {
-        emitLaunchWarning(tr("An attached gamepad has no mapping and won't be usable. Visit the Moonlight help to resolve this."));
+        emitLaunchWarning(tr("An attached gamepad has no mapping and won't be usable. See Help on the home screen."));
     }
 
     // If we removed all codecs with the checks above, use H.264 as the codec of last resort.
@@ -1994,7 +1999,8 @@ void Session::notifyMouseEmulationMode(bool enabled)
 
     // We re-use the status update overlay for mouse mode notification
     if (m_MouseEmulationRefCount > 0) {
-        m_OverlayManager.updateOverlayText(Overlay::OverlayStatusUpdate, "Gamepad mouse mode active\nLong press Start to deactivate");
+        m_OverlayManager.updateOverlayText(Overlay::OverlayStatusUpdate,
+                                           tr("Gamepad mouse mode active\nLong press Start to deactivate").toUtf8().constData());
         m_OverlayManager.setOverlayState(Overlay::OverlayStatusUpdate, true);
     }
     else {
@@ -2308,6 +2314,11 @@ void Session::hideNotice(int notice)
     }
 }
 
+bool Session::needsOwnThread()
+{
+    return WMUtils::isRunningX11() || WMUtils::isRunningWayland();
+}
+
 void Session::exec(QWindow* qtWindow)
 {
     m_QtWindow = qtWindow;
@@ -2315,7 +2326,7 @@ void Session::exec(QWindow* qtWindow)
     // Use a separate thread for the streaming session on X11 or Wayland
     // to ensure we don't stomp on Qt's GL context. This breaks when using
     // the Qt EGLFS backend, so we will restrict this to X11
-    m_ThreadedExec = WMUtils::isRunningX11() || WMUtils::isRunningWayland();
+    m_ThreadedExec = needsOwnThread();
 
     if (m_ThreadedExec) {
         // Run the streaming session on a separate thread for Linux/BSD
@@ -2456,7 +2467,7 @@ void Session::execInternal()
 #ifdef Q_OS_DARWIN
     std::string windowName = QString(m_Computer->name).toStdString();
 #else
-    std::string windowName = QString(m_Computer->name + " - Moonlight").toStdString();
+    std::string windowName = QString(m_Computer->name + " - Opossum Play").toStdString();
 #endif
 
     m_Window = SDL_CreateWindow(windowName.c_str(),
@@ -2527,7 +2538,7 @@ void Session::execInternal()
     // Ahead of time, so that the first opening doesn't hold the stream up
     createStreamMenu();
 
-    QSvgRenderer svgIconRenderer(QString(":/res/pheme.svg"));
+    QSvgRenderer svgIconRenderer(QString(":/res/opossum-play.svg"));
     QImage svgImage(ICON_SIZE, ICON_SIZE, QImage::Format_RGBA8888);
     svgImage.fill(0);
 
@@ -3032,6 +3043,9 @@ void Session::execInternal()
 DispatchDeferredCleanup:
     // The stream ended, maybe with the menu open. It needs the window and the input handler to close.
     destroyStreamMenu();
+
+    // What is copied from now on stays on this device
+    m_ClipboardManager->disconnect();
 
     destroyMicrophoneCapture();
 

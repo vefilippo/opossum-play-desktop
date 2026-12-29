@@ -1,8 +1,8 @@
 [Desktop Entry]
-Name=Artemis
-Comment=Stream games and other applications from another PC running Sunshine or GeForce Experience
-Exec=artemis
-Icon=artemis
+Name=Opossum Play
+Comment=Stream games and other applications from another PC running Apollo or Sunshine
+Exec=pheme
+Icon=opossum-play
 Terminal=false
 Type=Application
 Categories=Qt;Game;Network;RemoteAccess;

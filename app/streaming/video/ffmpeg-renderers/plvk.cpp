@@ -807,16 +807,13 @@ void PlVkRenderer::renderFrame(AVFrame *frame)
         if (m_Overlays[i].hasOverlay) {
             // Position the overlay
             overlayParts[i].src = { 0, 0, (float)m_Overlays[i].overlay.tex->params.w, (float)m_Overlays[i].overlay.tex->params.h };
-            if (i == Overlay::OverlayStatusUpdate) {
-                // Bottom Left
-                overlayParts[i].dst.x0 = 0;
-                overlayParts[i].dst.y0 = SDL_max(0, targetFrame.crop.y1 - overlayParts[i].src.y1);
-            }
-            else if (i == Overlay::OverlayDebug) {
-                // Top left
-                overlayParts[i].dst.x0 = 0;
-                overlayParts[i].dst.y0 = 0;
-            }
+            const SDL_Point position = Overlay::OverlayManager::getOverlayPosition((Overlay::OverlayType)i,
+                                                                                   m_Overlays[i].overlay.tex->params.w,
+                                                                                   m_Overlays[i].overlay.tex->params.h,
+                                                                                   (int)targetFrame.crop.x1,
+                                                                                   (int)targetFrame.crop.y1);
+            overlayParts[i].dst.x0 = position.x;
+            overlayParts[i].dst.y0 = position.y;
             overlayParts[i].dst.x1 = overlayParts[i].dst.x0 + overlayParts[i].src.x1;
             overlayParts[i].dst.y1 = overlayParts[i].dst.y0 + overlayParts[i].src.y1;
 

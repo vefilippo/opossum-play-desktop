@@ -1,3 +1,4 @@
+#include <QDesktopServices>
 #include <QScopeGuard>
 #include <QSignalSpy>
 
@@ -13,7 +14,9 @@ class FakeLauncher : public QObject
 public:
     Q_INVOKABLE bool isExecuted() const { return m_Executed; }
     Q_INVOKABLE void execute(QObject*) { m_Executed = true; }
-    Q_INVOKABLE void quitRunningApp() {}
+    Q_INVOKABLE void quitRunningApp() { quits++; }
+
+    int quits = 0;
 
 signals:
     void searchingComputer();
@@ -32,6 +35,79 @@ private:
 class TestApp : public AppTest
 {
     Q_OBJECT
+
+    // The app as the command line starts it: with this page first
+    struct CommandLine
+    {
+        explicit CommandLine(const QString& page)
+        {
+            QQmlContext* context = sharedEngine()->rootContext();
+            context->setContextProperty("launcher", &launcher);
+            context->setContextProperty("initialView", "qrc:/gui/" + page + ".qml");
+        }
+        ~CommandLine() { sharedEngine()->rootContext()->setContextProperty("initialView", "qrc:/gui/home/HomePage.qml"); }
+
+        FakeLauncher launcher;
+    };
+
+    // A dialog of main.qml by its id
+    static bool isShown(const Stage& stage, const QString& id) { return evaluate(stage, id + ".visible").toBool(); }
+    static QString title(const Stage& stage, const QString& id) { return evaluate(stage, id + ".title").toString(); }
+
+    // A text that can be seen
+    static QQuickItem* text(const Stage& stage, const QString& words)
+    {
+        return stage.find([&](QQuickItem* item) {
+            return item->isVisible() && item->inherits("QQuickText") && item->property("text").toString() == words;
+        });
+    }
+
+    // A control of the open dialog. The home screen has a "Help" too.
+    static QQuickItem* inDialog(const Stage& stage, const QString& words)
+    {
+        return stage.control(words, stage.find([](QQuickItem* item) { return item->inherits("QQuickOverlay"); }));
+    }
+
+    static bool waits(const Stage& stage)
+    {
+        return stage.find([](QQuickItem* item) {
+            return item->isVisible() && QString(item->metaObject()->className()).startsWith("KitBusy");
+        });
+    }
+
+    static void verifyOnOk(Stage& stage)
+    {
+        stage.settle();
+        QVERIFY(stage.control("OK"));
+        QCOMPARE(stage.focused(), stage.control("OK"));
+    }
+
+    // Controls of Qt's own style, in what can be seen and in what is closed
+    static QStringList oldControls(QObject* root)
+    {
+        QStringList found;
+        QSet<QObject*> seen;
+        QList<QObject*> left{root};
+        while (!left.isEmpty()) {
+            QObject* object = left.takeLast();
+            if (seen.contains(object)) {
+                continue;
+            }
+            seen += object;
+            for (const char* type : {"QQuickBusyIndicator", "QQuickLabel", "QQuickButton", "QQuickDialogButtonBox", "QQuickToolTip"}) {
+                if (object->inherits(type)) {
+                    found += QString("%1 \"%2\"").arg(type, object->property("text").toString());
+                }
+            }
+            left += object->children();
+            if (QQuickItem* item = qobject_cast<QQuickItem*>(object)) {
+                for (QQuickItem* child : item->childItems()) {
+                    left += child;
+                }
+            }
+        }
+        return found;
+    }
 
     static bool homeShown(const Stage& stage) { return isOpen(stage, "HomePage"); }
     static bool settingsOpen(const Stage& stage)
@@ -231,8 +307,10 @@ private slots:
             emit session.sessionFinished(0);
         } else if (end == "error") {
             rest(stage);
-            QVERIFY(stage.control("OK"));
-            QTRY_VERIFY(!stage.item("homePage")->hasActiveFocus());
+            QCOMPARE(stage.focused(), stage.control("OK"));
+            QVERIFY(text(stage, "Game wasn't quit"));
+            QVERIFY(text(stage, s_Error));
+            savePicture(stage, "quit-error");
             stage.key(Qt::Key_Escape);
             QTRY_VERIFY(!stage.control("OK"));
         }
@@ -251,12 +329,9 @@ private slots:
     void notFromTheCommandLine()
     {
         QFETCH(QString, page);
-        QQmlContext* context = sharedEngine()->rootContext();
-        const auto restore = qScopeGuard([&] { context->setContextProperty("initialView", "qrc:/gui/home/HomePage.qml"); });
         FakeSession session;
-        FakeLauncher launcher;
-        context->setContextProperty("launcher", &launcher);
-        context->setContextProperty("initialView", "qrc:/gui/" + page + ".qml");
+        CommandLine commandLine(page);
+        FakeLauncher& launcher = commandLine.launcher;
         Stage stage(mainQml());
         QVERIFY2(stage.window, qPrintable(stage.error()));
         rest(stage);
@@ -390,7 +465,7 @@ private slots:
         QVERIFY(!stage.item("testConnection")->isEnabled());
     }
 
-    // The app's real dialog, which needs the window and Qt's own controls
+    // The app's real dialog
     void realSpeedTestOpens()
     {
         Stage stage(mainQml());
@@ -421,6 +496,486 @@ private slots:
         prefs()->reload();
         QVERIFY(!prefs()->enableVsync);
     }
+
+    void startupWarningsQueue_data()
+    {
+        QTest::addColumn<QString>("first");
+        QTest::addColumn<QString>("words");
+        QTest::addColumn<QString>("answer");
+        QTest::addColumn<QString>("url");
+        const QString help = "https://github.com/vefilippo/pheme/blob/publish/docs/help.md#hardware-decoding";
+        QTest::newRow("no decoder") << "noHwDecoderDialog" << "No hardware decoding" << "OK" << "";
+        QTest::newRow("no decoder, help") << "noHwDecoderDialog" << "No hardware decoding" << "Help" << help;
+        QTest::newRow("no decoder, escape") << "noHwDecoderDialog" << "No hardware decoding" << "" << "";
+        QTest::newRow("xwayland") << "xWaylandDialog" << "Hardware decoding is off on XWayland" << "OK" << "";
+        QTest::newRow("xwayland, help") << "xWaylandDialog" << "Hardware decoding is off on XWayland" << "Help" << help;
+        QTest::newRow("other version") << "wow64Dialog" << "There is a better version for this PC" << "Not now" << "";
+        QTest::newRow("other version, download") << "wow64Dialog" << "There is a better version for this PC" << "Download"
+                                                 << "https://github.com/vefilippo/pheme/releases";
+    }
+
+    // Two at once: one after the other, by keys as with a controller
+    void startupWarningsQueue()
+    {
+        QFETCH(QString, first);
+        QFETCH(QString, words);
+        QFETCH(QString, answer);
+        QFETCH(QString, url);
+        QDesktopServices::setUrlHandler("https", this, "openUrl");
+        const auto restore = qScopeGuard([] { QDesktopServices::unsetUrlHandler("https"); });
+        m_Urls.clear();
+        fakeSystem().hasHardwareAcceleration = false;
+        fakeSystem().isRunningXWayland = first == "xWaylandDialog";
+        fakeSystem().isWow64 = first == "wow64Dialog";
+        fakeSystem().unmappedGamepads = "Pad <b>One</b>, Pad Two";
+        Stage stage(mainQml());
+        QVERIFY2(stage.window, qPrintable(stage.error()));
+        QVERIFY(isShown(stage, first));
+        QVERIFY(!isShown(stage, "unmappedGamepadDialog"));
+        QCOMPARE(title(stage, first), words);
+        QVERIFY(text(stage, words));
+        QCOMPARE(stage.focused(), stage.control(first == "wow64Dialog" ? "Download" : "OK"));
+        savePicture(stage, first);
+        if (answer.isEmpty()) {
+            stage.key(Qt::Key_Escape);
+        } else {
+            for (Qt::Key key : {Qt::Key_Up, Qt::Key_Left}) {
+                if (stage.focused() != inDialog(stage, answer)) {
+                    stage.key(key);
+                }
+            }
+            QCOMPARE(stage.focused(), inDialog(stage, answer));
+            stage.key(Qt::Key_Return);
+        }
+        QCOMPARE(m_Urls, url.isEmpty() ? QStringList() : QStringList{url});
+
+        QVERIFY(!isShown(stage, first));
+        QVERIFY(isShown(stage, "unmappedGamepadDialog"));
+        QCOMPARE(title(stage, "unmappedGamepadDialog"), QString("Controller not recognised"));
+        verifyOnOk(stage);
+        QVERIFY(evaluate(stage, "unmappedGamepadDialog.text").toString().contains("Pad <b>One</b>, Pad Two"));
+        QVERIFY(inDialog(stage, "Help"));
+        stage.key(Qt::Key_Escape);
+        stage.settle();
+        QVERIFY(!isShown(stage, "unmappedGamepadDialog"));
+        QVERIFY(!isShown(stage, first));
+        QVERIFY(!isShown(stage, "quitConfirmationDialog"));
+        QCOMPARE(focusedCard(stage), QString("u-attic"));
+    }
+
+    void errorBeforeQuit_data()
+    {
+        QTest::addColumn<bool>("connected");
+        QTest::addColumn<bool>("error");
+        QTest::addColumn<QString>("words");
+        QTest::newRow("ended") << true << true << "The stream ended";
+        QTest::newRow("never started") << false << true << "The stream couldn't start";
+        QTest::newRow("no error") << true << false << "";
+    }
+
+    // From the command line, where the app ends with the stream: not before the message was read
+    void errorBeforeQuit()
+    {
+        QFETCH(bool, connected);
+        QFETCH(bool, error);
+        QFETCH(QString, words);
+        FakeSession session;
+        CommandLine commandLine("CliStartStreamSegue");
+        QSignalSpy quits(sharedEngine(), &QQmlEngine::quit);
+        Stage stage(mainQml());
+        QVERIFY2(stage.window, qPrintable(stage.error()));
+        rest(stage);
+        emit commandLine.launcher.sessionCreated("Hades", &session);
+        rest(stage);
+        QTRY_COMPARE(session.started, 1);
+        if (connected) {
+            emit session.connectionStarted();
+            QVERIFY(!stage.window->isVisible());
+        }
+        if (error) {
+            emit session.displayLaunchError(s_Error);
+        }
+        QVERIFY(!isShown(stage, "streamSegueErrorDialog"));
+        emit session.sessionFinished(0);
+        if (!error) {
+            QCOMPARE(quits.count(), 1);
+            return;
+        }
+        QCOMPARE(quits.count(), 0);
+        QVERIFY(stage.window->isVisible());
+        QVERIFY(isShown(stage, "streamSegueErrorDialog"));
+        QCOMPARE(title(stage, "streamSegueErrorDialog"), words);
+        QVERIFY(text(stage, s_Error));
+        QVERIFY(!waits(stage));
+        QVERIFY(!text(stage, "Starting Hades..."));
+        verifyOnOk(stage);
+        savePicture(stage, connected ? "error-ended" : "error-start");
+        QCOMPARE(quits.count(), 0);
+        stage.key(Qt::Key_Return);
+        QCOMPARE(quits.count(), 1);
+    }
+
+    // The title is about the last stream, not about the one before it
+    void errorTitleStartsAgain()
+    {
+        Stage stage(mainQml());
+        QVERIFY2(stage.window, qPrintable(stage.error()));
+        FakeSession first, second;
+        sharedEngine()->rootContext()->setContextProperty("testSession", &first);
+        push(stage, "StreamSegue", "appName: 'Game', session: testSession");
+        rest(stage);
+        emit first.connectionStarted();
+        emit first.sessionFinished(0);
+        rest(stage);
+        sharedEngine()->rootContext()->setContextProperty("testSession", &second);
+        push(stage, "StreamSegue", "appName: 'Game', session: testSession");
+        rest(stage);
+        emit second.stageFailed("RTSP handshake", 60, "TCP 48010");
+        emit second.sessionFinished(1);
+        rest(stage);
+        QVERIFY(isShown(stage, "streamSegueErrorDialog"));
+        QCOMPARE(title(stage, "streamSegueErrorDialog"), QString("The stream couldn't start"));
+        const QString message = evaluate(stage, "streamSegueErrorDialog.text").toString();
+        QVERIFY(message.startsWith("Starting RTSP handshake failed: Error 60"));
+        QVERIFY(message.contains("TCP 48010"));
+        QVERIFY(message.contains("is blocking Opossum Play."));
+        savePicture(stage, "error-stage");
+        stage.key(Qt::Key_Escape);
+        QCOMPARE(evaluate(stage, "streamSegueErrorDialog.text").toString(), QString());
+    }
+
+    // The game's name stays while the stages go by
+    void startingKeepsTheName()
+    {
+        for (const bool resume : {false, true}) {
+            FakeSession session;
+            sharedEngine()->rootContext()->setContextProperty("testSession", &session);
+            Stage stage(mainQml());
+            QVERIFY2(stage.window, qPrintable(stage.error()));
+            push(stage, "StreamSegue", QString("appName: 'Hades', session: testSession, isResume: %1").arg(resume ? "true" : "false"));
+            rest(stage);
+            QTRY_COMPARE(session.started, 1);
+            const QString words = resume ? "Resuming Hades..." : "Starting Hades...";
+            QVERIFY(text(stage, words));
+            QVERIFY(!text(stage, "Connecting to the PC…"));
+            QTRY_VERIFY(waits(stage));
+            for (const char* stageName : {"platform initialization", "RTSP handshake"}) {
+                emit session.stageStarting(stageName);
+                stage.settle();
+                QVERIFY(text(stage, words));
+                QVERIFY(text(stage, "Connecting to the PC…"));
+            }
+            savePicture(stage, resume ? "resuming" : "starting");
+            // Nothing of it is there when the page slides out after the stream
+            emit session.connectionStarted();
+            QVERIFY(!text(stage, words));
+            QVERIFY(!waits(stage));
+            emit session.sessionFinished(0);
+        }
+    }
+
+    void launchWarningShows()
+    {
+        FakeSession session;
+        sharedEngine()->rootContext()->setContextProperty("testSession", &session);
+        Stage stage(mainQml());
+        QVERIFY2(stage.window, qPrintable(stage.error()));
+        push(stage, "StreamSegue", "appName: 'Hades', session: testSession");
+        rest(stage);
+        QTRY_COMPARE(session.started, 1);
+
+        QElapsedTimer clock;
+        clock.start();
+        emit session.displayLaunchWarning(s_Warnings[0]);
+        stage.settle();
+        QVERIFY(text(stage, s_Warnings[0]));
+        QTest::qWait(1500);
+        // The second one takes the place of the first, and has its own three seconds
+        emit session.displayLaunchWarning(s_Warnings[1]);
+        stage.settle();
+        savePicture(stage, "starting-warning");
+        QVERIFY(!text(stage, s_Warnings[0]));
+        QVERIFY(text(stage, s_Warnings[1]));
+        clock.restart();
+        QTRY_VERIFY_WITH_TIMEOUT(!text(stage, s_Warnings[1]), 3400);
+        QVERIFY2(clock.elapsed() >= 2800, QByteArray::number(clock.elapsed()));
+        QVERIFY(text(stage, "Starting Hades..."));
+    }
+
+    void streamHint_data()
+    {
+        QTest::addColumn<int>("gamepads");
+        QTest::addColumn<bool>("mac");
+        QTest::addColumn<bool>("menu");
+        QTest::addColumn<QString>("hint");
+        const QString pad = "Stream menu: Select+L1+R1+Y · Leave the game: Start+Select+L1+R1";
+        QTest::newRow("controller") << 1 << false << true << pad;
+        QTest::newRow("controller on a mac") << 1 << true << true << pad;
+        QTest::newRow("alt") << 0 << false << true << "Stream menu: Ctrl+Alt+Shift+\\ · Leave the game: Ctrl+Alt+Shift+Q";
+        QTest::newRow("option") << 0 << true << true << "Stream menu: Control+Option+Shift+\\ · Leave the game: Control+Option+Shift+Q";
+        // X11 and Wayland
+        QTest::newRow("controller, no menu") << 1 << false << false << "Leave the game: Start+Select+L1+R1";
+        QTest::newRow("keyboard, no menu") << 0 << false << false << "Leave the game: Ctrl+Alt+Shift+Q";
+    }
+
+    void streamHint()
+    {
+        QFETCH(int, gamepads);
+        QFETCH(bool, mac);
+        QFETCH(bool, menu);
+        QFETCH(QString, hint);
+        fakeGamepads().gamepads = gamepads;
+        FakeSession session;
+        session.hasStreamMenu = menu;
+        sharedEngine()->rootContext()->setContextProperty("testSession", &session);
+        Stage stage(mainQml());
+        QVERIFY2(stage.window, qPrintable(stage.error()));
+        push(stage, "StreamSegue", QString("appName: 'Hades', session: testSession, isMac: %1").arg(mac ? "true" : "false"));
+        rest(stage);
+        QTRY_COMPARE(session.started, 1);
+        QVERIFY(text(stage, hint));
+    }
+
+    void cliPairShowsPin()
+    {
+        for (const bool works : {true, false}) {
+            CommandLine commandLine("CliPair");
+            QSignalSpy quits(sharedEngine(), &QQmlEngine::quit);
+            Stage stage(mainQml());
+            QVERIFY2(stage.window, qPrintable(stage.error()));
+            rest(stage);
+            emit commandLine.launcher.searchingComputer();
+            QVERIFY(text(stage, "Establishing connection to PC..."));
+            emit commandLine.launcher.pairing("<u>Den</u>", "0427");
+            stage.settle();
+            QVERIFY(text(stage, "Pair with <u>Den</u>"));
+            QVERIFY(text(stage, "Enter this PIN on the PC."));
+            QCOMPARE(evaluate(stage, "stackView.currentItem.children[0].code").toString(), QString("0427"));
+            QVERIFY(waits(stage));
+            savePicture(stage, "pair");
+            if (works) {
+                emit commandLine.launcher.success();
+            } else {
+                emit commandLine.launcher.failed(s_Error);
+            }
+            verifyOnOk(stage);
+            QVERIFY(!waits(stage));
+            // It isn't always a failure: the PC can be paired already
+            QVERIFY(text(stage, works ? "Paired" : "Pairing"));
+            QVERIFY(text(stage, works ? "Pairing completed successfully" : s_Error));
+            savePicture(stage, works ? "paired" : "pair-failed");
+            QCOMPARE(quits.count(), 0);
+            stage.key(Qt::Key_Return);
+            QCOMPARE(quits.count(), 1);
+        }
+        // Escape leaves while it waits
+        CommandLine commandLine("CliPair");
+        QSignalSpy quits(sharedEngine(), &QQmlEngine::quit);
+        Stage stage(mainQml());
+        QVERIFY2(stage.window, qPrintable(stage.error()));
+        rest(stage);
+        stage.key(Qt::Key_Escape);
+        QCOMPARE(quits.count(), 1);
+    }
+
+    void cliQuitQuestion_data()
+    {
+        QTest::addColumn<QString>("game");
+        QTest::addColumn<QString>("question");
+        QTest::addColumn<QString>("answer");
+        QTest::addColumn<QString>("quitting");
+        QTest::newRow("cancel") << "Hades" << "Quit Hades?" << "Cancel" << "";
+        QTest::newRow("escape") << "Hades" << "Quit Hades?" << "" << "";
+        QTest::newRow("quit") << "Hades" << "Quit Hades?" << "Quit game" << "Quitting Hades...";
+        // One that isn't in the PC's list
+        QTest::newRow("quit without a name") << "" << "Quit the running game?" << "Quit game" << "Quitting the game...";
+    }
+
+    void cliQuitQuestion()
+    {
+        QFETCH(QString, game);
+        QFETCH(QString, question);
+        QFETCH(QString, answer);
+        QFETCH(QString, quitting);
+        CommandLine commandLine("CliStartStreamSegue");
+        QSignalSpy quits(sharedEngine(), &QQmlEngine::quit);
+        Stage stage(mainQml());
+        QVERIFY2(stage.window, qPrintable(stage.error()));
+        rest(stage);
+        emit commandLine.launcher.searchingApp();
+        QVERIFY(text(stage, "Loading app list..."));
+        emit commandLine.launcher.appQuitRequired(game);
+        stage.settle();
+        QVERIFY(text(stage, question));
+        QVERIFY(text(stage, "Unsaved progress is lost."));
+        QCOMPARE(stage.focused(), stage.control("Cancel"));
+        QCOMPARE(quits.count(), 0);
+        savePicture(stage, "quit-question");
+        if (answer == "Quit game") {
+            stage.click(inDialog(stage, answer));
+            rest(stage);
+            QVERIFY(isOpen(stage, "QuitSegue"));
+            QVERIFY(text(stage, quitting));
+            QVERIFY(waits(stage));
+            QCOMPARE(commandLine.launcher.quits, 1);
+            QCOMPARE(quits.count(), 0);
+            savePicture(stage, "quitting");
+            emit fakeComputers().quitAppCompleted(QVariant());
+            rest(stage);
+        } else {
+            stage.key(answer.isEmpty() ? Qt::Key_Escape : Qt::Key_Return);
+            QCOMPARE(quits.count(), 1);
+            QCOMPARE(commandLine.launcher.quits, 0);
+        }
+    }
+
+    // The launcher says it again at every news of the PC, until the game is gone
+    void cliAsksOnce()
+    {
+        CommandLine commandLine("CliStartStreamSegue");
+        Stage stage(mainQml());
+        QVERIFY2(stage.window, qPrintable(stage.error()));
+        rest(stage);
+        emit commandLine.launcher.searchingApp();
+        emit commandLine.launcher.appQuitRequired("Hades");
+        stage.settle();
+        stage.key(Qt::Key_Tab);
+        QCOMPARE(stage.focused(), stage.control("Quit game"));
+        emit commandLine.launcher.appQuitRequired("Other");
+        stage.settle();
+        QVERIFY(text(stage, "Quit Hades?"));
+        QCOMPARE(stage.focused(), stage.control("Quit game"));
+        stage.key(Qt::Key_Return);
+        rest(stage);
+        QVERIFY(isOpen(stage, "QuitSegue"));
+        emit commandLine.launcher.appQuitRequired("Hades");
+        stage.settle();
+        QVERIFY(!text(stage, "Quit Hades?"));
+        QVERIFY(text(stage, "Quitting Hades..."));
+        emit fakeComputers().quitAppCompleted(QVariant());
+        rest(stage);
+        // Still running for a moment, as far as the PC has told
+        emit commandLine.launcher.appQuitRequired("Hades");
+        stage.settle();
+        QVERIFY(!text(stage, "Quit Hades?"));
+        QCOMPARE(commandLine.launcher.quits, 1);
+    }
+
+    // The game that quits for the command line, and what went wrong
+    void cliQuitsAGame()
+    {
+        CommandLine commandLine("CliQuitStreamSegue");
+        QSignalSpy quits(sharedEngine(), &QQmlEngine::quit);
+        Stage stage(mainQml());
+        QVERIFY2(stage.window, qPrintable(stage.error()));
+        rest(stage);
+        emit commandLine.launcher.searchingComputer();
+        QVERIFY(text(stage, "Establishing connection to PC..."));
+        emit commandLine.launcher.quittingApp();
+        QVERIFY(text(stage, "Quitting app..."));
+        emit commandLine.launcher.failed(s_Error);
+        verifyOnOk(stage);
+        QVERIFY(text(stage, "The game wasn't quit"));
+        QVERIFY(!waits(stage));
+        QVERIFY(!text(stage, "Quitting app..."));
+        QVERIFY(text(stage, s_Error));
+        QCOMPARE(quits.count(), 0);
+        stage.key(Qt::Key_Escape);
+        QCOMPARE(quits.count(), 1);
+    }
+
+    // The launcher hears of it first, then the page that quits: one message, and one press ends the app
+    void cliQuitFails()
+    {
+        CommandLine commandLine("CliStartStreamSegue");
+        QSignalSpy quits(sharedEngine(), &QQmlEngine::quit);
+        Stage stage(mainQml());
+        QVERIFY2(stage.window, qPrintable(stage.error()));
+        rest(stage);
+        emit commandLine.launcher.searchingApp();
+        emit commandLine.launcher.appQuitRequired("Hades");
+        stage.settle();
+        stage.click(stage.control("Quit game"));
+        rest(stage);
+        QVERIFY(isOpen(stage, "QuitSegue"));
+        emit commandLine.launcher.failed(s_Error);
+        emit fakeComputers().quitAppCompleted(QVariant(s_Error));
+        rest(stage);
+        QCOMPARE(depth(stage), 1);
+        QVERIFY(text(stage, "The stream couldn't start"));
+        QVERIFY(!text(stage, "Hades wasn't quit"));
+        QVERIFY(!waits(stage));
+        verifyOnOk(stage);
+        savePicture(stage, "cli-quit-failed");
+        QCOMPARE(quits.count(), 0);
+        stage.key(Qt::Key_Return);
+        QCOMPARE(quits.count(), 1);
+    }
+
+    // The command line goes on under a warning of the start, which keeps the keys until it is closed
+    void warningOverTheCommandLine()
+    {
+        fakeSystem().hasHardwareAcceleration = false;
+        FakeSession session;
+        CommandLine commandLine("CliStartStreamSegue");
+        Stage stage(mainQml());
+        QVERIFY2(stage.window, qPrintable(stage.error()));
+        rest(stage);
+        verifyOnOk(stage);
+        push(stage, "QuitSegue", "appName: 'Hades'");
+        QCOMPARE(stage.focused(), stage.control("OK"));
+        rest(stage);
+        verifyOnOk(stage);
+        emit fakeComputers().quitAppCompleted(QVariant());
+        QCOMPARE(stage.focused(), stage.control("OK"));
+        rest(stage);
+        QCOMPARE(depth(stage), 1);
+        verifyOnOk(stage);
+        emit commandLine.launcher.sessionCreated("Other", &session);
+        rest(stage);
+        QVERIFY(isOpen(stage, "StreamSegue"));
+        verifyOnOk(stage);
+        stage.key(Qt::Key_Return);
+        QVERIFY(!isShown(stage, "noHwDecoderDialog"));
+        // Then they go to the page that is open now
+        QVERIFY(evaluate(stage, "stackView.currentItem.activeFocus").toBool());
+    }
+
+    void noOldLook_data()
+    {
+        QTest::addColumn<QString>("page");
+        for (const char* page : {"CliPair", "CliQuitStreamSegue", "CliStartStreamSegue"}) {
+            QTest::newRow(page) << QString(page);
+        }
+    }
+
+    // The pages of the command line come without the home screen, and those of a stream open over them
+    void noOldLook()
+    {
+        QFETCH(QString, page);
+        CommandLine commandLine(page);
+        FakeSession session;
+        sharedEngine()->rootContext()->setContextProperty("testSession", &session);
+        Stage stage(mainQml());
+        QVERIFY2(stage.window, qPrintable(stage.error()));
+        rest(stage);
+        QCOMPARE(stage.window->color(), QColor("#1D0F1D"));
+        QCOMPARE(oldControls(stage.window), QStringList());
+        push(stage, "QuitSegue", "appName: 'Game'");
+        rest(stage);
+        push(stage, "StreamSegue", "appName: 'Game', session: testSession");
+        rest(stage);
+        QTRY_COMPARE(session.started, 1);
+        emit session.displayLaunchWarning(s_Warnings[0]);
+        stage.settle();
+        QCOMPARE(oldControls(stage.window), QStringList());
+    }
+
+public:
+    Q_INVOKABLE void openUrl(const QUrl& url) { m_Urls += url.toString(); }
+
+private:
+    QStringList m_Urls;
 };
 
 SETTINGS_TEST_MAIN(TestApp)

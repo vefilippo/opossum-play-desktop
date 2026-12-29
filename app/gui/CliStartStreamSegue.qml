@@ -1,18 +1,20 @@
-import QtQuick 2.0
+import QtQuick 2.15
 import QtQuick.Controls 2.2
 
 import ComputerManager 1.0
+
+import "qrc:/gui/kit"
 
 Item {
     // No other page, such as Settings, can be opened over this one
     readonly property bool mustStay: true
 
     function onSearchingComputer() {
-        stageLabel.text = qsTr("Establishing connection to PC...")
+        waiting.title = qsTr("Establishing connection to PC...")
     }
 
     function onSearchingApp() {
-        stageLabel.text = qsTr("Loading app list...")
+        waiting.title = qsTr("Loading app list...")
     }
 
     function onSessionCreated(appName, session) {
@@ -26,12 +28,18 @@ Item {
     }
 
     function onLaunchFailed(message) {
+        waiting.visible = false
         errorDialog.text = message
         errorDialog.open()
         console.error(message)
     }
 
+    // Comes at every news of the PC until the game is gone
     function onAppQuitRequired(appName) {
+        if (quitAppDialog.wasAsked) {
+            return
+        }
+        quitAppDialog.wasAsked = true
         quitAppDialog.appName = appName
         quitAppDialog.open()
     }
@@ -47,44 +55,36 @@ Item {
         }
     }
 
-    Row {
-        anchors.centerIn: parent
-        spacing: 5
-
-        BusyIndicator {
-            id: stageSpinner
-        }
-
-        Label {
-            id: stageLabel
-            height: stageSpinner.height
-            font.pointSize: 20
-            verticalAlignment: Text.AlignVCenter
-
-            wrapMode: Text.Wrap
-        }
+    KitWaiting {
+        id: waiting
     }
 
-    ErrorMessageDialog {
+    KitMessage {
         id: errorDialog
-
-        onClosed: {
-            Qt.quit();
-        }
+        title: qsTr("The stream couldn't start")
+        helpUrl: window.troubleshootingUrl
+        onClosed: Qt.quit()
     }
 
-    NavigableMessageDialog {
+    KitDialog {
         id: quitAppDialog
-        text:qsTr("Are you sure you want to quit %1? Any unsaved progress will be lost.").arg(appName)
-        standardButtons: Dialog.Yes | Dialog.No
+
+        // Empty when the running game isn't in the PC's list
         property string appName : ""
+        property bool wasAsked : false
 
         function quitApp() {
             var component = Qt.createComponent("QuitSegue.qml")
-            var params = {"appName": appName, "quitRunningAppFn": function() { launcher.quitRunningApp() }}
+            // The launcher also hears when it fails, and onLaunchFailed() shows that
+            var params = {"appName": appName, "showsError": false, "quitRunningAppFn": function() { launcher.quitRunningApp() }}
             stackView.push(component.createObject(stackView, params))
         }
 
+        danger: true
+        title: appName !== "" ? qsTr("Quit %1?").arg(appName) : qsTr("Quit the running game?")
+        message: qsTr("Unsaved progress is lost.")
+        acceptText: qsTr("Quit game")
+        rejectText: qsTr("Cancel")
         onAccepted: quitApp()
         onRejected: Qt.quit()
     }

@@ -313,12 +313,14 @@ struct FakeGame
 class FakeSession : public QObject
 {
     Q_OBJECT
+    Q_PROPERTY(bool hasStreamMenu MEMBER hasStreamMenu CONSTANT)
 
 public:
     explicit FakeSession(int appId = 0) : appId(appId) {}
 
     const int appId;
     int started = 0;
+    bool hasStreamMenu = true;
 
     Q_INVOKABLE void exec(QWindow*) { started++; }
 
@@ -723,30 +725,68 @@ inline void forgetGames(const QString& uuid)
     }
 }
 
-// For gui/SpeedTestDialog.qml: never measures anything, the test emits the signals
+// For gui/SpeedTestDialog.qml: never measures anything, the test emits the signals. It runs from start() to
+// cancel(), finish() or fail().
 class FakeSpeedTest : public QObject
 {
     Q_OBJECT
     Q_PROPERTY(bool running MEMBER m_Running NOTIFY runningChanged)
 
 public:
+    // The one of the last dialog
+    inline static QPointer<FakeSpeedTest> s_Last;
     // The uuid of the PC of each start()
     inline static QStringList s_Started;
+    // How often a running one was cancelled
+    inline static int s_Cancelled = 0;
+    // What start() answers instead of running, if anything: the app says so when it has no address
+    inline static QString s_StartError;
+
+    FakeSpeedTest() { s_Last = this; }
 
     Q_INVOKABLE void start(QObject* model, int row)
     {
         const FakeComputerModel* computers = qobject_cast<FakeComputerModel*>(model);
         s_Started += computers ? computers->pcs().value(row).uuid : QString();
+        if (!s_StartError.isEmpty()) {
+            emit failed(s_StartError);
+            return;
+        }
+        setRunning(true);
     }
-    Q_INVOKABLE void cancel() {}
+    Q_INVOKABLE void cancel()
+    {
+        s_Cancelled += m_Running;
+        setRunning(false);
+    }
+
+    // As in the app, it has stopped when it tells
+    void finish(int rttMs, int recommendedKbps)
+    {
+        setRunning(false);
+        emit finished(rttMs, recommendedKbps);
+    }
+    void fail(const QString& message)
+    {
+        setRunning(false);
+        emit failed(message);
+    }
 
 signals:
     void runningChanged();
     void stepStarted(int bitrateKbps);
-    void stepFinished(int bitrateKbps, int receivedKbps, double lossPercent, double jitterMs);
+    void stepFinished(int bitrateKbps, double receivedKbps, double lossPercent, double jitterMs);
     void finished(int rttMs, int recommendedKbps);
     void failed(QString message);
 
 private:
+    void setRunning(bool running)
+    {
+        if (m_Running != running) {
+            m_Running = running;
+            emit runningChanged();
+        }
+    }
+
     bool m_Running = false;
 };

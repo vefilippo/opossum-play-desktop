@@ -51,6 +51,11 @@ struct SystemValues
     bool hasBrowser = true;
     bool hasDiscordIntegration = true;
     bool hasHardwareAcceleration = true;
+    bool isRunningXWayland = false;
+    bool isWow64 = false;
+    QString friendlyNativeArchName = "ARM64";
+    // The names of the controllers that aren't recognised
+    QString unmappedGamepads;
     bool rendererAlwaysFullScreen = false;
     bool supportsHdr = true;
     QSize maximumResolution;
@@ -67,6 +72,10 @@ class FakeSystemProperties : public QObject, public SystemValues
     Q_PROPERTY(bool hasBrowser MEMBER hasBrowser CONSTANT)
     Q_PROPERTY(bool hasDiscordIntegration MEMBER hasDiscordIntegration CONSTANT)
     Q_PROPERTY(bool hasHardwareAcceleration MEMBER hasHardwareAcceleration CONSTANT)
+    Q_PROPERTY(bool isRunningXWayland MEMBER isRunningXWayland CONSTANT)
+    Q_PROPERTY(bool isWow64 MEMBER isWow64 CONSTANT)
+    Q_PROPERTY(QString friendlyNativeArchName MEMBER friendlyNativeArchName CONSTANT)
+    Q_PROPERTY(QString unmappedGamepads MEMBER unmappedGamepads CONSTANT)
     Q_PROPERTY(bool rendererAlwaysFullScreen MEMBER rendererAlwaysFullScreen CONSTANT)
     Q_PROPERTY(bool supportsHdr MEMBER supportsHdr CONSTANT)
     Q_PROPERTY(QSize maximumResolution MEMBER maximumResolution CONSTANT)

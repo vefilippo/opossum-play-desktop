@@ -1,22 +1,25 @@
-import QtQuick 2.0
+import QtQuick 2.15
 import QtQuick.Controls 2.2
 
 import ComputerManager 1.0
 import Session 1.0
+
+import "qrc:/gui/kit"
 
 Item {
     // No other page, such as Settings, can be opened over this one
     readonly property bool mustStay: true
 
     function onSearchingComputer() {
-        stageLabel.text = qsTr("Establishing connection to PC...")
+        waiting.title = qsTr("Establishing connection to PC...")
     }
 
     function onQuittingApp() {
-        stageLabel.text = qsTr("Quitting app...")
+        waiting.title = qsTr("Quitting app...")
     }
 
     function onFailure(message) {
+        waiting.visible = false
         errorDialog.text = message
         errorDialog.open()
     }
@@ -30,29 +33,14 @@ Item {
         }
     }
 
-    Row {
-        anchors.centerIn: parent
-        spacing: 5
-
-        BusyIndicator {
-            id: stageSpinner
-        }
-
-        Label {
-            id: stageLabel
-            height: stageSpinner.height
-            font.pointSize: 20
-            verticalAlignment: Text.AlignVCenter
-
-            wrapMode: Text.Wrap
-        }
+    KitWaiting {
+        id: waiting
     }
 
-    ErrorMessageDialog {
+    KitMessage {
         id: errorDialog
-
-        onClosed: {
-            Qt.quit()
-        }
+        title: qsTr("The game wasn't quit")
+        helpUrl: window.troubleshootingUrl
+        onClosed: Qt.quit()
     }
 }

@@ -191,15 +191,53 @@ private slots:
         ClipboardManager manager;
         manager.setConnection(&computer, &http);
         manager.setShowToast(true);
-        QSignalSpy toasts(&manager, &ClipboardManager::showToast);
+        QSignalSpy copied(&manager, &ClipboardManager::copiedFromPc);
+        QSignalSpy sent(&manager, &ClipboardManager::sentToPc);
         QSignalSpy failures(&manager, &ClipboardManager::clipboardSyncFailed);
         FakeNetwork::clipboardStatus = status;
         FakeNetwork::clipboardText = pcText;
 
         manager.sendClipboardNow();
         manager.getClipboardNow();
-        QCOMPARE(toasts.count(), 0);
+        QCOMPARE(copied.count(), 0);
+        QCOMPARE(sent.count(), 0);
         QCOMPARE(failures.count(), 0);
+    }
+
+    // "Tell me when something is copied" is about the automatic sync
+    void automaticCopiesAreTold()
+    {
+        NvComputer computer;
+        NvHTTP http(NvAddress(), 0, QSslCertificate());
+        ClipboardManager manager;
+        manager.setConnection(&computer, &http);
+        QSignalSpy copied(&manager, &ClipboardManager::copiedFromPc);
+        QSignalSpy sent(&manager, &ClipboardManager::sentToPc);
+        FakeNetwork::clipboardStatus = 200;
+        FakeNetwork::clipboardText = "two\r\nlines";
+        manager.setShowToast(true);
+        QVERIFY(manager.sendClipboard(true));
+        QCOMPARE(sent.count(), 1);
+        QVERIFY(manager.getClipboard());
+        QCOMPARE(copied.count(), 1);
+        // Each time the stream loses the focus: only news is told
+        QVERIFY(manager.getClipboard());
+        QCOMPARE(copied.count(), 1);
+
+        manager.setShowToast(false);
+        FakeNetwork::clipboardText = "other";
+        QVERIFY(manager.getClipboard());
+        QVERIFY(manager.sendClipboard(true));
+        QCOMPARE(copied.count(), 1);
+        QCOMPARE(sent.count(), 1);
+
+        // After the stream nothing goes out, nor comes in
+        manager.setShowToast(true);
+        manager.disconnect();
+        const int requests = FakeNetwork::requests;
+        QVERIFY(!manager.sendClipboard(true));
+        QVERIFY(!manager.getClipboard());
+        QCOMPARE(FakeNetwork::requests, requests);
     }
 
     void clipboardWithoutStreamOrText()

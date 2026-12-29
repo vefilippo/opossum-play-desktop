@@ -40,6 +40,9 @@ public:
 
     void setOverlayRenderer(IOverlayRenderer* renderer);
 
+    // Where the picture of an overlay goes, from the top left of the display
+    static SDL_Point getOverlayPosition(OverlayType type, int width, int height, int displayWidth, int displayHeight);
+
 private:
     void notifyOverlayUpdated(OverlayType type);
 
@@ -53,7 +56,8 @@ private:
         SDL_Surface* surface;
     } m_Overlays[OverlayMax];
     IOverlayRenderer* m_Renderer;
-    QByteArray m_FontData;
+    QByteArray m_FontData;     // of the statistics
+    QByteArray m_TextFontData; // of the notices and the status
 };
 
 }

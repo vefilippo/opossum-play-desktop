@@ -45,54 +45,59 @@ pushd $BUILD_FOLDER
 qmake $SOURCE_ROOT/artemis.pro QMAKE_APPLE_DEVICE_ARCHS="x86_64 arm64" || fail "Qmake failed!"
 popd
 
-echo Compiling Pheme in $BUILD_CONFIG configuration
+echo Compiling Opossum Play in $BUILD_CONFIG configuration
 pushd $BUILD_FOLDER
 make -j$(sysctl -n hw.logicalcpu) $(echo "$BUILD_CONFIG" | tr '[:upper:]' '[:lower:]') || fail "Make failed!"
 popd
 
 echo Saving dSYM file
 pushd $BUILD_FOLDER
-dsymutil app/Pheme.app/Contents/MacOS/Pheme -o Pheme-$VERSION.dsym || fail "dSYM creation failed!"
-cp -R Pheme-$VERSION.dsym $INSTALLER_FOLDER || fail "dSYM copy failed!"
+dsymutil app/OpossumPlay.app/Contents/MacOS/OpossumPlay -o OpossumPlay-$VERSION.dsym || fail "dSYM creation failed!"
+cp -R OpossumPlay-$VERSION.dsym $INSTALLER_FOLDER || fail "dSYM copy failed!"
 popd
 
 echo Creating app bundle
 EXTRA_ARGS=
 if [ "$BUILD_CONFIG" == "Debug" ]; then EXTRA_ARGS="$EXTRA_ARGS -use-debug-libs"; fi
 echo Extra deployment arguments: $EXTRA_ARGS
-macdeployqt $BUILD_FOLDER/app/Pheme.app $EXTRA_ARGS -qmldir=$SOURCE_ROOT/app/gui -appstore-compliant || fail "macdeployqt failed!"
+macdeployqt $BUILD_FOLDER/app/OpossumPlay.app $EXTRA_ARGS -qmldir=$SOURCE_ROOT/app/gui -appstore-compliant || fail "macdeployqt failed!"
 
 echo Removing dSYM files from app bundle
-find $BUILD_FOLDER/app/Pheme.app/ -name '*.dSYM' | xargs rm -rf
+find $BUILD_FOLDER/app/OpossumPlay.app/ -name '*.dSYM' | xargs rm -rf
+
+# The name that people see
+APP="$BUILD_FOLDER/app/Opossum Play.app"
+rm -rf "$APP"
+mv $BUILD_FOLDER/app/OpossumPlay.app "$APP" || fail "Renaming the app failed!"
 
 if [ "$SIGNING_IDENTITY" != "" ]; then
   echo Signing app bundle with entitlements
-  codesign --force --deep --options runtime --timestamp --entitlements "$SOURCE_ROOT/scripts/entitlements.plist" --sign "$SIGNING_IDENTITY" $BUILD_FOLDER/app/Pheme.app || fail "Signing failed!"
+  codesign --force --deep --options runtime --timestamp --entitlements "$SOURCE_ROOT/scripts/entitlements.plist" --sign "$SIGNING_IDENTITY" "$APP" || fail "Signing failed!"
 fi
 
 echo Creating DMG
-DMG_NAME="Pheme-$VERSION.dmg"
+DMG_NAME="OpossumPlay-$VERSION.dmg"
 
 # Create a properly formatted DMG with custom background and icons
 if [ "$SIGNING_IDENTITY" != "" ]; then
   echo "Creating signed DMG with custom styling..."
   create-dmg \
-    --volname "Pheme" \
-    --volicon "$SOURCE_ROOT/app/pheme.icns" \
+    --volname "Opossum Play" \
+    --volicon "$SOURCE_ROOT/app/opossum-play.icns" \
     --background "$SOURCE_ROOT/scripts/dmg-background.png" \
     --window-pos 200 120 \
     --window-size 660 400 \
     --icon-size 100 \
-    --icon "Pheme.app" 180 170 \
-    --hide-extension "Pheme.app" \
+    --icon "Opossum Play.app" 180 170 \
+    --hide-extension "Opossum Play.app" \
     --app-drop-link 480 170 \
     --no-internet-enable \
     --identity="$SIGNING_IDENTITY" \
     "$INSTALLER_FOLDER/$DMG_NAME" \
-    "$BUILD_FOLDER/app/Pheme.app" || {
+    "$APP" || {
       echo "create-dmg failed! Trying fallback method..."
       # Fallback to basic DMG creation if fancy DMG fails
-      hdiutil create -volname "Pheme" -srcfolder "$BUILD_FOLDER/app/Pheme.app" -ov -format UDZO "$INSTALLER_FOLDER/$DMG_NAME"
+      hdiutil create -volname "Opossum Play" -srcfolder "$APP" -ov -format UDZO "$INSTALLER_FOLDER/$DMG_NAME"
       if [ "$?" -ne 0 ]; then
         fail "DMG creation failed even with fallback method!"
       fi
@@ -104,21 +109,21 @@ if [ "$SIGNING_IDENTITY" != "" ]; then
 else
   echo "Creating unsigned DMG with custom styling..."
   create-dmg \
-    --volname "Pheme" \
-    --volicon "$SOURCE_ROOT/app/pheme.icns" \
+    --volname "Opossum Play" \
+    --volicon "$SOURCE_ROOT/app/opossum-play.icns" \
     --background "$SOURCE_ROOT/scripts/dmg-background.png" \
     --window-pos 200 120 \
     --window-size 660 400 \
     --icon-size 100 \
-    --icon "Pheme.app" 180 170 \
-    --hide-extension "Pheme.app" \
+    --icon "Opossum Play.app" 180 170 \
+    --hide-extension "Opossum Play.app" \
     --app-drop-link 480 170 \
     --no-internet-enable \
     "$INSTALLER_FOLDER/$DMG_NAME" \
-    "$BUILD_FOLDER/app/Pheme.app" || {
+    "$APP" || {
       echo "create-dmg failed! Trying fallback method..."
       # Fallback to basic DMG creation if fancy DMG fails
-      hdiutil create -volname "Pheme" -srcfolder "$BUILD_FOLDER/app/Pheme.app" -ov -format UDZO "$INSTALLER_FOLDER/$DMG_NAME"
+      hdiutil create -volname "Opossum Play" -srcfolder "$APP" -ov -format UDZO "$INSTALLER_FOLDER/$DMG_NAME"
       if [ "$?" -ne 0 ]; then
         fail "DMG creation failed even with fallback method!"
       fi
@@ -135,7 +140,7 @@ fi
 
 # Create build info file
 cat > $INSTALLER_FOLDER/build_info_macos.txt << EOF
-Pheme macOS Universal Development Build
+Opossum Play macOS Universal Development Build
 Version: $VERSION
 Architecture: Universal (x86_64 + arm64)
 Build Configuration: $BUILD_CONFIG
@@ -143,7 +148,7 @@ Built: $(date -u '+%Y-%m-%d %H:%M:%S UTC')
 
 Installation Notes:
 - This is a universal binary that works on both Intel and Apple Silicon Macs
-- If macOS says the app is "damaged", run: xattr -cr Pheme.app
+- If macOS says the app is "damaged", run: xattr -cr "/Applications/Opossum Play.app"
 - Or go to System Preferences > Security & Privacy and allow the app
 - This is a development build and may trigger Gatekeeper warnings
 EOF

@@ -262,7 +262,7 @@ NvPairingManager::pair(QString appVersion, QString pin, QSslCertificate& serverC
         deviceName = QSysInfo::machineHostName();
         if (deviceName.isEmpty())
         {
-            deviceName = "Pheme";
+            deviceName = "Opossum Play";
         }
         otpAuth = "&otpauth=" + QCryptographicHash::hash((pin + salt.toHex() + *otpPassphrase).toUtf8(),
                                                          QCryptographicHash::Sha256).toHex().toUpper();

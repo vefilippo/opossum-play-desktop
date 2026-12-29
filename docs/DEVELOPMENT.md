@@ -1,5 +1,7 @@
 # Artemis Qt Development Plan
 
+> This is the plan of Artemis Qt, from before this project became Opossum Play. It is kept as history.
+
 This document tracks our progress on implementing Artemis features in the Qt client.
 
 ## 🎯 Project Overview

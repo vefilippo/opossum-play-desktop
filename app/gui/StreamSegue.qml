@@ -1,9 +1,10 @@
-import QtQuick 2.0
+import QtQuick 2.15
 import QtQuick.Controls 2.2
-import QtQuick.Window 2.2
 
 import SdlGamepadKeyNavigation 1.0
 import Session 1.0
+
+import "qrc:/gui/kit"
 
 Item {
     // No other page, such as Settings, can be opened over this one
@@ -11,15 +12,15 @@ Item {
 
     property Session session
     property string appName
-    property string stageText : isResume ? qsTr("Resuming %1...").arg(appName) :
-                                           qsTr("Starting %1...").arg(appName)
     property bool isResume : false
     property bool quitAfter : false
+    // The keys have other names there
+    property bool isMac : Qt.platform.os === "osx"
 
     function stageStarting(stage)
     {
-        // Update the spinner text
-        stageText = qsTr("Starting %1...").arg(stage)
+        // The stage's own name is only for the log and for the error
+        waiting.detail = qsTr("Connecting to the PC…")
     }
 
     function stageFailed(stage, errorCode, failingPorts)
@@ -36,9 +37,8 @@ Item {
     {
         // Hide the UI contents so the user doesn't
         // see them briefly when we pop off the StackView
-        stageSpinner.visible = false
-        stageLabel.visible = false
-        hintText.visible = false
+        waiting.visible = false
+        streamSegueErrorDialog.started = true
 
         // Hide the window now that streaming has begun
         window.visible = false
@@ -53,13 +53,8 @@ Item {
 
     function displayLaunchWarning(text)
     {
-        // This toast appears for 3 seconds, just shorter than how long
-        // Session will wait for it to be displayed. This gives it time
-        // to transition to invisible before continuing.
-        var toast = Qt.createQmlObject('import QtQuick.Controls 2.2; ToolTip {}', parent, '')
-        toast.text = text
-        toast.timeout = 3000
-        toast.visible = true
+        waiting.warning = text
+        warningTimer.restart()
         console.warn(text)
     }
 
@@ -76,7 +71,7 @@ Item {
     function sessionFinished(portTestResult)
     {
         if (portTestResult !== 0 && portTestResult !== -1 && streamSegueErrorDialog.text) {
-            streamSegueErrorDialog.text += "\n\n" + qsTr("This PC's Internet connection is blocking Moonlight. Streaming over the Internet may not work while connected to this network.")
+            streamSegueErrorDialog.text += "\n\n" + qsTr("This PC's Internet connection is blocking Opossum Play. Streaming over the Internet may not work while connected to this network.")
         }
 
         // Re-enable GUI gamepad usage now
@@ -84,6 +79,12 @@ Item {
 
         if (quitAfter) {
             if (streamSegueErrorDialog.text) {
+                // This page stays behind the dialog
+                waiting.visible = false
+
+                // The window is still hidden if the stream had started
+                window.visible = true
+
                 // Quit when the error dialog is acknowledged
                 streamSegueErrorDialog.quitAfter = quitAfter
                 streamSegueErrorDialog.open()
@@ -134,6 +135,8 @@ Item {
         session.sessionFinished.connect(sessionFinished)
         session.readyForDeletion.connect(sessionReadyForDeletion)
 
+        streamSegueErrorDialog.started = false
+
         // Kick off the stream
         spinnerTimer.start()
         streamLoader.active = true
@@ -148,7 +151,16 @@ Item {
         // middle of the animation on Windows, which looks very
         // obviously broken.
         interval: 100
-        onTriggered: stageSpinner.running = true
+        onTriggered: waiting.running = true
+    }
+
+    Timer {
+        id: warningTimer
+
+        // Just shorter than how long Session waits for each warning
+        // to be read, so that it is gone before Session continues.
+        interval: 3000
+        onTriggered: waiting.warning = ""
     }
 
     Loader {
@@ -158,11 +170,16 @@ Item {
 
         onLoaded: {
             // Set the hint text. We do this here rather than
-            // in the hintText control itself to synchronize
+            // in the KitWaiting itself to synchronize
             // with Session.exec() which requires no concurrent
             // gamepad usage.
-            hintText.text = qsTr("Tip:") + " " + qsTr("Press %1 to disconnect your session").arg(SdlGamepadKeyNavigation.getConnectedGamepads() > 0 ?
-                                                  qsTr("Start+Select+L1+R1") : qsTr("Ctrl+Alt+Shift+Q"))
+            var hasGamepad = SdlGamepadKeyNavigation.getConnectedGamepads() > 0
+            var keysHeld = isMac ? qsTr("Control+Option+Shift+") : qsTr("Ctrl+Alt+Shift+")
+            var leaveKeys = hasGamepad ? qsTr("Start+Select+L1+R1") : keysHeld + "Q"
+            waiting.hint = session.hasStreamMenu
+                    ? qsTr("Stream menu: %1 · Leave the game: %2")
+                        .arg(hasGamepad ? qsTr("Select+L1+R1+Y") : keysHeld + "\\").arg(leaveKeys)
+                    : qsTr("Leave the game: %1").arg(leaveKeys)
 
             // Stop GUI gamepad usage now
             SdlGamepadKeyNavigation.disable()
@@ -179,36 +196,9 @@ Item {
         sourceComponent: Item {}
     }
 
-    Row {
-        anchors.centerIn: parent
-        spacing: 5
-
-        BusyIndicator {
-            id: stageSpinner
-            running: false
-        }
-
-        Label {
-            id: stageLabel
-            height: stageSpinner.height
-            text: stageText
-            // The name comes from the PC
-            textFormat: Text.PlainText
-            font.pointSize: 20
-            verticalAlignment: Text.AlignVCenter
-
-            wrapMode: Text.Wrap
-        }
-    }
-
-    Label {
-        id: hintText
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: 50
-        anchors.horizontalCenter: parent.horizontalCenter
-        font.pointSize: 18
-        verticalAlignment: Text.AlignVCenter
-
-        wrapMode: Text.Wrap
+    KitWaiting {
+        id: waiting
+        running: false
+        title: isResume ? qsTr("Resuming %1...").arg(appName) : qsTr("Starting %1...").arg(appName)
     }
 }

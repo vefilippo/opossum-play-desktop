@@ -108,6 +108,11 @@ class TestDialogs : public HomeTest
 {
     Q_OBJECT
 
+    // From Theme.qml
+    inline static const QColor s_Text{"#FBF4E9"};
+    inline static const QColor s_Muted{"#C4B2BD"};
+    inline static const QColor s_Danger{"#FF8F4D"};
+
     void useApollo(const QString& uuid)
     {
         consoles().change(uuid, [](FakePc& pc) { pc.apolloVersion = "0.4.6"; pc.card = FakeComputerModel::NotPaired; });
@@ -129,6 +134,32 @@ class TestDialogs : public HomeTest
         return QUrl::fromLocalFile(QFINDTESTDATA("../oui-settings/FakeSpeedTestDialog.qml"));
     }
 
+    // The app's own dialog, up to the test that runs
+    static void startSpeedTest(DialogStage& stage)
+    {
+        stage.call("speedTest", "u-den");
+        QCOMPARE(stage.open(), QString("speedTestDialog"));
+        QCOMPARE(stage.focused(), stage.control("Start"));
+        stage.key(Qt::Key_Return);
+        stage.settle();
+        QCOMPARE(stage.focused(), stage.control("Cancel"));
+        QCOMPARE(FakeSpeedTest::s_Started, QStringList{"u-den"});
+    }
+
+    // The text that says exactly this, if it can be seen
+    static QQuickItem* shows(const Stage& stage, const QString& text)
+    {
+        return stage.find([&](QQuickItem* item) {
+            return item->isVisible() && item->inherits("QQuickText") && item->property("text").toString() == text;
+        });
+    }
+
+    static QColor colour(const Stage& stage, const QString& text)
+    {
+        QQuickItem* item = shows(stage, text);
+        return item ? item->property("color").value<QColor>() : QColor();
+    }
+
     static QString fonts() { return QFINDTESTDATA("../../app/res/fonts"); }
 
     static QQuickItem* scrollerOf(QQuickItem* item)
@@ -137,6 +168,14 @@ class TestDialogs : public HomeTest
             item = item->parentItem();
         }
         return item;
+    }
+
+    // Without its headings' looks
+    static QString plainText(QQuickItem* text)
+    {
+        QString plain;
+        QMetaObject::invokeMethod(text, "getText", Q_RETURN_ARG(QString, plain), Q_ARG(int, 0), Q_ARG(int, text->property("length").toInt()));
+        return plain.replace(QChar::LineSeparator, '\n');
     }
 
     void setLongDetails(const QString& uuid)
@@ -910,7 +949,7 @@ private slots:
         QCOMPARE(stage.open(), QString("detailsDialog"));
         QQuickItem* text = stage.item("detailsText");
         QVERIFY(text);
-        QCOMPARE(text->property("text").toString(), consoles().pc("u-shed").details);
+        QCOMPARE(plainText(text), consoles().pc("u-shed").details);
         stage.savePicture("details");
         QQuickItem* scroller = scrollerOf(text);
         QVERIFY(scroller);
@@ -951,7 +990,7 @@ private slots:
         QCOMPARE(stage.open(), QString());
         QCOMPARE(stage.focusedName(), QString("opener"));
         stage.call("details", "u-shed");
-        QCOMPARE(stage.item("detailsText")->property("text").toString(), QString("New"));
+        QCOMPARE(plainText(stage.item("detailsText")), QString("New"));
     }
 
     // Not in the clipboard of whoever uses this computer: another run of this program, without a screen,
@@ -975,7 +1014,7 @@ private slots:
         const QString selection = text->property("selectedText").toString();
         QVERIFY(selection.contains("Line"));
         stage.key(Qt::Key_C, Qt::ControlModifier);
-        QCOMPARE(clipboard->text(), QString(selection).replace(QChar::ParagraphSeparator, '\n'));
+        QCOMPARE(clipboard->text(), QString(selection).replace(QChar::ParagraphSeparator, '\n').replace(QChar::LineSeparator, '\n'));
         stage.key(Qt::Key_Escape);
 
         // By keyboard
@@ -997,10 +1036,11 @@ private slots:
         READY(stage);
         QCOMPARE(stage.dialogs->property("speedTestDialog").toUrl(), QUrl("qrc:/gui/SpeedTestDialog.qml"));
         stage.dialogs->setProperty("speedTestDialog", fakeSpeedTestDialog());
+        fakeGamepads().setUiNavMode(false);
         stage.call("speedTest", "u-den");
         QCOMPARE(stage.takeLog(), QString("open Den 1 true "));
         QCOMPARE(stage.focusedName(), QString("speedTestContent"));
-        QCOMPARE(fakeGamepads().uiNavMode, 1);
+        QCOMPARE(fakeGamepads().uiNavMode, 0);
         const auto target = [&] { return stage.item("speedTestContent")->property("text").toString(); };
         consoles().remove("u-attic");
         QCOMPARE(target(), QString("Den 0"));
@@ -1025,6 +1065,227 @@ private slots:
         // Closing the app with it open must not complain
         stage.call("speedTest", "u-den");
         QCOMPARE(stage.focusedName(), QString("speedTestContent"));
+    }
+
+    // From here on the app's own SpeedTestDialog
+    void closesWhileRunning_data()
+    {
+        QTest::addColumn<bool>("byKey");
+        QTest::newRow("Escape") << true;
+        QTest::newRow("PC removed") << false;
+    }
+
+    void closesWhileRunning()
+    {
+        QFETCH(bool, byKey);
+        DialogStage stage;
+        READY(stage);
+        startSpeedTest(stage);
+        emit FakeSpeedTest::s_Last->stepStarted(5000);
+        QCOMPARE(FakeSpeedTest::s_Cancelled, 0);
+        if (byKey) {
+            stage.key(Qt::Key_Escape);
+        } else {
+            consoles().remove("u-den");
+        }
+        stage.settle();
+        QCOMPARE(FakeSpeedTest::s_Cancelled, 1);
+        QCOMPARE(stage.open(), QString());
+        QCOMPARE(stage.focusedName(), QString("opener"));
+        QVERIFY(stage.hasRing(stage.focused()));
+        QCOMPARE(stage.takeLog(), QString());
+    }
+
+    void cancelKeepsOpen()
+    {
+        DialogStage stage;
+        READY(stage);
+        startSpeedTest(stage);
+        emit FakeSpeedTest::s_Last->stepStarted(5000);
+        QVERIFY(shows(stage, "Testing 5 Mbps…"));
+        QVERIFY(!shows(stage, "Start") && !shows(stage, "Test again"));
+        emit FakeSpeedTest::s_Last->stepFinished(5000, 4900, 0.2, 1.5);
+        emit FakeSpeedTest::s_Last->stepStarted(10000);
+        const QString result = "5 Mbps → 4.9 Mbps received, 0.2% lost, 1.5 ms jitter";
+        QVERIFY(shows(stage, result));
+        stage.key(Qt::Key_Return);
+        stage.settle();
+        QCOMPARE(FakeSpeedTest::s_Cancelled, 1);
+        QCOMPARE(stage.open(), QString("speedTestDialog"));
+        QVERIFY(shows(stage, "Cancelled."));
+        QVERIFY(shows(stage, result));
+        QVERIFY(!shows(stage, "Testing 10 Mbps…"));
+        QCOMPARE(stage.focused(), stage.control("Test again"));
+
+        // Once more, from nothing
+        stage.key(Qt::Key_Return);
+        stage.settle();
+        QCOMPARE(FakeSpeedTest::s_Started, (QStringList{"u-den", "u-den"}));
+        QVERIFY(!shows(stage, "Cancelled."));
+        QVERIFY(!shows(stage, result));
+        QCOMPARE(stage.focused(), stage.control("Cancel"));
+
+        // It can end by itself, too
+        FakeSpeedTest::s_Last->fail("The host stopped the speed test.");
+        stage.settle();
+        QVERIFY(shows(stage, "The host stopped the speed test."));
+        QCOMPARE(stage.focused(), stage.control("Test again"));
+        stage.press("Close");
+        QCOMPARE(stage.open(), QString());
+        QCOMPARE(FakeSpeedTest::s_Cancelled, 1);
+    }
+
+    void lossyRowSaysSo()
+    {
+        DialogStage stage;
+        READY(stage);
+        startSpeedTest(stage);
+        FakeSpeedTest* test = FakeSpeedTest::s_Last;
+        emit test->stepFinished(5000, 5000, 0, 0.4);
+        emit test->stepFinished(10000, 9900, 1, 2);
+        emit test->stepFinished(20000, 19780, 1.1, 2);
+        test->finish(12, 10000);
+        stage.settle();
+        QCOMPARE(colour(stage, "5 Mbps → 5 Mbps received, 0.0% lost, 0.4 ms jitter"), s_Muted);
+        QCOMPARE(colour(stage, "10 Mbps → 9.9 Mbps received, 1.0% lost, 2.0 ms jitter"), s_Muted);
+        QCOMPARE(colour(stage, "20 Mbps → 19.8 Mbps received, 1.1% lost, 2.0 ms jitter · too much lost"), s_Danger);
+    }
+
+    void outcomeColours()
+    {
+        DialogStage stage;
+        READY(stage);
+        startSpeedTest(stage);
+        FakeSpeedTest::s_Last->fail("The host stopped the speed test.");
+        stage.settle();
+        QCOMPARE(colour(stage, "The host stopped the speed test."), s_Danger);
+
+        stage.press("Test again");
+        stage.press("Cancel");
+        QCOMPARE(colour(stage, "Cancelled."), s_Muted);
+
+        // It can't even start
+        FakeSpeedTest::s_StartError = "This host isn't reachable right now.";
+        stage.press("Test again");
+        QCOMPARE(colour(stage, "This host isn't reachable right now."), s_Danger);
+        QVERIFY(stage.control("Test again"));
+        FakeSpeedTest::s_StartError.clear();
+
+        for (const int recommended : {10000, 0}) {
+            stage.press("Test again");
+            FakeSpeedTest::s_Last->finish(12, recommended);
+            stage.settle();
+            QCOMPARE(colour(stage, recommended ? "Round trip: 12 ms · Recommended bitrate: 10 Mbps"
+                                               : "Round trip: 12 ms · This connection loses too much even at 5 Mbps: streaming will stutter."), s_Text);
+        }
+    }
+
+    void useWaitsAMoment_data()
+    {
+        QTest::addColumn<bool>("byKey");
+        QTest::newRow("key") << true;
+        QTest::newRow("mouse") << false;
+    }
+
+    // Whoever wanted to cancel just as the test ended
+    void useWaitsAMoment()
+    {
+        QFETCH(bool, byKey);
+        prefs()->autoAdjustBitrate = true;
+        prefs()->bitrateKbps = 10000;
+        DialogStage stage;
+        READY(stage);
+        startSpeedTest(stage);
+        QObject* tooEarly = stage.dialogs->findChild<QObject*>("tooEarly");
+        QVERIFY(tooEarly);
+        QCOMPARE(tooEarly->property("interval").toInt(), 400);
+        // However slow this computer is
+        tooEarly->setProperty("interval", 60000);
+        const auto press = [&] {
+            if (byKey) {
+                stage.key(Qt::Key_Return);
+            } else {
+                stage.click(stage.control("Use 40 Mbps"));
+            }
+            stage.settle();
+        };
+        FakeSpeedTest::s_Last->finish(12, 40000);
+        if (!byKey) {
+            stage.settle();
+        }
+        press();
+        QCOMPARE(stage.open(), QString("speedTestDialog"));
+        QCOMPARE(stage.focused(), stage.control("Use 40 Mbps"));
+        QCOMPARE(prefs()->bitrateKbps, 10000);
+        QCOMPARE(prefs()->autoAdjustBitrate, true);
+
+        tooEarly->setProperty("interval", 1);
+        QTRY_VERIFY(!tooEarly->property("running").toBool());
+        press();
+        QCOMPARE(stage.open(), QString());
+        QCOMPARE(prefs()->bitrateKbps, 40000);
+        QCOMPARE(prefs()->autoAdjustBitrate, false);
+    }
+
+    void focusWhenTheTestEnds_data()
+    {
+        QTest::addColumn<QString>("from");
+        QTest::addColumn<int>("recommended");
+        QTest::addColumn<bool>("inBackground");
+        QTest::addColumn<QString>("to");
+        QTest::newRow("result") << "Cancel" << 20000 << false << "Use 20 Mbps";
+        QTest::newRow("result, in the background") << "Cancel" << 20000 << true << "Use 20 Mbps";
+        QTest::newRow("too much lost") << "Cancel" << 0 << false << "Test again";
+        QTest::newRow("on Close") << "Close" << 20000 << false << "Close";
+        QTest::newRow("on Close, in the background") << "Close" << 20000 << true << "Close";
+    }
+
+    void focusWhenTheTestEnds()
+    {
+        QFETCH(QString, from);
+        QFETCH(int, recommended);
+        QFETCH(bool, inBackground);
+        QFETCH(QString, to);
+        if (inBackground && !isWithoutScreen(fonts())) {
+            return;
+        }
+        DialogStage stage;
+        READY(stage);
+        startSpeedTest(stage);
+        stage.focus(stage.control(from));
+        if (inBackground) {
+            OtherProgram other(stage.window);
+            QVERIFY(other.isActive());
+            FakeSpeedTest::s_Last->finish(12, recommended);
+            stage.settle();
+            QVERIFY(other.goBack());
+        } else {
+            FakeSpeedTest::s_Last->finish(12, recommended);
+        }
+        stage.settle();
+        QCOMPARE(stage.focused(), stage.control(to));
+        QVERIFY(stage.hasRing(stage.focused()));
+        QCOMPARE(stage.control("Use 20 Mbps") != nullptr, recommended > 0);
+    }
+
+    void useSavesBitrate()
+    {
+        prefs()->autoAdjustBitrate = true;
+        prefs()->bitrateKbps = 10000;
+        prefs()->save();
+        DialogStage stage;
+        READY(stage);
+        startSpeedTest(stage);
+        // From Close: then "Use" can be pressed at once
+        stage.focus(stage.control("Close"));
+        FakeSpeedTest::s_Last->finish(12, 40000);
+        stage.press("Use 40 Mbps");
+        QCOMPARE(stage.open(), QString());
+        QCOMPARE(stage.focusedName(), QString("opener"));
+        // As stored
+        prefs()->reload();
+        QCOMPARE(prefs()->autoAdjustBitrate, false);
+        QCOMPARE(prefs()->bitrateKbps, 40000);
     }
 
     void unsupported()

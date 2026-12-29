@@ -1,6 +1,6 @@
 # Windows ARM64 Support
 
-Artemis Qt now includes native support for Windows ARM64 devices, including:
+Opossum Play now includes native support for Windows ARM64 devices, including:
 
 - **Surface Pro X** and other Windows on ARM laptops
 - **Dev Kit 2023** and ARM64 development machines
@@ -10,8 +10,8 @@ Artemis Qt now includes native support for Windows ARM64 devices, including:
 
 The CI/CD system now automatically generates ARM64 builds alongside x64 builds:
 
-- `artemis-windows-arm64-installer-{version}.msi` - MSI installer for ARM64
-- `artemis-windows-arm64-portable-{version}.zip` - Portable ZIP for ARM64
+- `opossum-play-windows-arm64-installer-{version}.msi` - MSI installer for ARM64
+- `opossum-play-windows-arm64-portable-{version}.zip` - Portable ZIP for ARM64
 
 ## Technical Details
 
@@ -43,7 +43,6 @@ All required ARM64 libraries are included:
 - **SDL2** - Input and window management
 - **FFmpeg** - Video decoding with hardware acceleration
 - **OpenSSL** - Secure connections
-- **Discord RPC** - Rich presence support
 - **libplacebo** - Advanced video processing
 
 ### Qt Configuration

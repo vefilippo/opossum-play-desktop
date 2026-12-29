@@ -4,8 +4,8 @@ CONFIG += c++11
 unix:!macx {
     TARGET = pheme
 } else {
-    # On macOS, this is the name displayed in the global menu bar
-    TARGET = Pheme
+    # The name in the macOS menu bar is CFBundleName in Info.plist
+    TARGET = OpossumPlay
 }
 
 include(../globaldefs.pri)
@@ -157,12 +157,11 @@ win32 {
     CONFIG += ffmpeg libplacebo
 }
 win32:!winrt {
-    CONFIG += soundio discord-rpc
+    CONFIG += soundio
 }
 macx {
     !disable-prebuilts {
         LIBS += -lssl.3 -lcrypto.3 -lavcodec.61 -lavutil.59 -lswscale.8 -lopus -framework SDL2 -framework SDL2_ttf
-        CONFIG += discord-rpc
     }
 
     LIBS += -lobjc -framework VideoToolbox -framework AVFoundation -framework CoreVideo -framework CoreGraphics -framework CoreMedia -framework AppKit -framework Metal -framework QuartzCore
@@ -459,6 +458,9 @@ soundio {
     SOURCES += streaming/audio/renderers/soundioaudiorenderer.cpp
     HEADERS += streaming/audio/renderers/soundioaudiorenderer.h
 }
+# Off: the application ID in richpresencemanager.cpp is Moonlight's, so Discord would show "Moonlight".
+# To turn it on, put Opossum Play's own ID there, add discord-rpc to CONFIG for win32 and macx above,
+# and ship discord-rpc.dll again (scripts/build-arch.bat and scripts/build-artemis-arch.bat).
 discord-rpc {
     message(Discord integration enabled)
 
@@ -590,25 +592,25 @@ unix:!macx: {
 
     target.path = $$PREFIX/$$BINDIR/
 
-    desktop.files = deploy/linux/com.artemis_desktop.Artemis.desktop
+    desktop.files = deploy/linux/io.github.vefilippo.OpossumPlay.desktop
     desktop.path = $$PREFIX/$$DATADIR/applications/
 
-    icons.files = res/pheme.svg
+    icons.files = res/opossum-play.svg
     icons.path = $$PREFIX/$$DATADIR/icons/hicolor/scalable/apps/
 
-    appstream.files = deploy/linux/com.artemis_desktop.Artemis.appdata.xml
+    appstream.files = deploy/linux/io.github.vefilippo.OpossumPlay.appdata.xml
     appstream.path = $$PREFIX/$$DATADIR/metainfo/
 
     INSTALLS += target desktop icons appstream
 }
 win32 {
-    RC_ICONS = pheme.ico
-    QMAKE_TARGET_COMPANY = Pheme
-    QMAKE_TARGET_DESCRIPTION = Pheme Game Streaming Client
-    QMAKE_TARGET_PRODUCT = Pheme
+    RC_ICONS = opossum-play.ico
+    QMAKE_TARGET_COMPANY = Opossum
+    QMAKE_TARGET_DESCRIPTION = Opossum Play
+    QMAKE_TARGET_PRODUCT = Opossum Play
 
     CONFIG -= embed_manifest_exe
-    QMAKE_LFLAGS += /MANIFEST:embed /MANIFESTINPUT:$${PWD}/Pheme.exe.manifest
+    QMAKE_LFLAGS += /MANIFEST:embed /MANIFESTINPUT:$${PWD}/OpossumPlay.exe.manifest
 }
 macx {
     # Create Info.plist in object dir with the correct version string
@@ -617,7 +619,7 @@ macx {
 
     QMAKE_INFO_PLIST = $$OUT_PWD/Info.plist
 
-    APP_BUNDLE_RESOURCES.files = pheme.icns res/fonts/OFL-BricolageGrotesque.txt res/fonts/OFL-Figtree.txt
+    APP_BUNDLE_RESOURCES.files = opossum-play.icns res/fonts/OFL-BricolageGrotesque.txt res/fonts/OFL-Figtree.txt
     APP_BUNDLE_RESOURCES.path = Contents/Resources
 
     APP_BUNDLE_PLIST.files = $$OUT_PWD/Info.plist

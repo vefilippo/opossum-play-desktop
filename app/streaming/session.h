@@ -103,6 +103,8 @@ public:
 class Session : public QObject
 {
     Q_OBJECT
+    // Whether the stream menu can open on this system
+    Q_PROPERTY(bool hasStreamMenu READ hasStreamMenu CONSTANT)
 
     friend class SdlInputHandler;
     friend class DeferredSessionCleanupTask;
@@ -151,6 +153,8 @@ public:
     // Thread-safe: queues a microphone mute toggle onto the session's event loop.
     void requestMicrophoneMuteToggle();
 
+    static bool hasStreamMenu() { return !needsOwnThread(); }
+
     // Thread-safe: true while the stream menu is open and the game must not get input.
     bool isMenuOpen() const;
 
@@ -173,6 +177,9 @@ signals:
     void readyForDeletion();
 
 private:
+    // Whether the stream runs on its own thread while the main one waits: on X11 and Wayland
+    static bool needsOwnThread();
+
     void execInternal();
 
     bool initialize();

@@ -9,6 +9,7 @@ KitField 1.0 KitField.qml
 KitFocusArea 1.0 KitFocusArea.qml
 KitHeading 1.0 KitHeading.qml
 KitMenu 1.0 KitMenu.qml
+KitMessage 1.0 KitMessage.qml
 KitMeter 1.0 KitMeter.qml
 KitNavItem 1.0 KitNavItem.qml
 KitPressable 1.0 KitPressable.qml
@@ -18,5 +19,6 @@ KitSelect 1.0 KitSelect.qml
 KitSlider 1.0 KitSlider.qml
 KitSwitch 1.0 KitSwitch.qml
 KitText 1.0 KitText.qml
+KitWaiting 1.0 KitWaiting.qml
 internal KitControl KitControl.qml
 internal KitList KitList.qml

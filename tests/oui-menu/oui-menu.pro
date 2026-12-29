@@ -98,3 +98,17 @@ equals(TEST, tst_clipboardhttp) {
         $$APP/settings/streamingpreferences.h \
         $$APP/settings/streamchoices.h
 }
+
+equals(TEST, tst_overlay) {
+    # The font and the colours of the texts over the picture
+    win32: LIBS += -lSDL2_ttf
+    SOURCES += $$APP/streaming/video/overlaymanager.cpp $$APP/path.cpp
+    HEADERS += $$APP/streaming/video/overlaymanager.h
+    languages.files = $$APP/languages/qml_it.qm
+    languages.base = $$APP/languages
+    languages.prefix = /languages
+    data.files = $$APP/ModeSeven.ttf
+    data.base = $$APP
+    data.prefix = /data
+    RESOURCES += languages data $$APP/gui/kit/kit.qrc
+}

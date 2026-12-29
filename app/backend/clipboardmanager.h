@@ -112,7 +112,9 @@ signals:
     void clipboardSyncCompleted();
     void clipboardSyncFailed(const QString &error);
     void clipboardContentChanged();
-    void showToast(const QString &message);
+    // The automatic sync did it, and the user wants to know
+    void copiedFromPc();
+    void sentToPc();
     void apolloSupportChanged(bool supported);
     
     // Property change signals
@@ -140,7 +142,7 @@ private:
     QString generateContentHash(const QString &content);
     
     // HTTP operations (matches Android NvHTTP methods)
-    // feedback: showToast() and clipboardSyncFailed(), for the automatic sync. The stream menu's
+    // feedback: copiedFromPc(), sentToPc() and clipboardSyncFailed(), for the automatic sync. The stream menu's
     // "Now" calls show their own messages instead.
     Result sendClipboardToServer(const QString &content, bool feedback);
     Result getClipboardFromServer(QString &content, bool feedback);

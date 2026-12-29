@@ -1910,8 +1910,28 @@ private slots:
             pc.manualAddress = NvAddress("gaming-pc.example.net", 47989);
             pc.serverPermissions = DetailsText::Permissions;
             pc.serverCommands = DetailsText::commands();
+            NvApp game;
+            game.id = 1093255277;
+            game.name = DetailsText::Game;
+            pc.appList = {game};
         });
         QCOMPARE(home.role(DetailsText::Uuid, "details").toString(), DetailsText::details("Attic"));
+        // A sentence in two lines, whatever the PC allows
+        QCOMPARE(ServerPermissions::describe(ServerPermissions::MOUSE_INPUT).count('\n'), 1);
+        QCOMPARE(ServerPermissions::describe(~0u).count('\n'), 0);
+        // What it doesn't have isn't there
+        home.change(DetailsText::Uuid, [](NvComputer& pc) {
+            pc.state = NvComputer::CS_OFFLINE;
+            pc.remoteAddress = pc.ipv6Address = pc.manualAddress = NvAddress();
+            pc.macAddress.clear();
+            pc.serverPermissions = 0;
+            pc.serverCommands.clear();
+        });
+        const QString off = home.role(DetailsText::Uuid, "details").toString();
+        for (const char* gone : {"NULL", "Running game", "internet", "IPv6", "MAC", "may do", "PC commands"}) {
+            QVERIFY2(!off.contains(gone), qPrintable(off));
+        }
+        QVERIFY(off.contains("Status: Offline"));
     }
 
     // What a test of a page does wrong is a warning

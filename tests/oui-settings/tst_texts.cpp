@@ -12,8 +12,8 @@
 #include "longerlanguage.h"
 #include "nothingcut.h"
 
-// The texts of Settings and of the home screen: whether they are there in Italian. Whether those of Settings
-// fit; tst_texts of oui-home does the same for the home screen.
+// The app's texts: whether they are there in Italian and name the app right.
+// Whether those of Settings fit; tst_texts of oui-home does the same for the home screen.
 class TestTexts : public SettingsTest
 {
     Q_OBJECT
@@ -113,18 +113,28 @@ class TestTexts : public SettingsTest
 
     struct Text { QByteArray context; QString english; QByteArray comment; };
 
+    // A text in quotes, also one over several quoted lines: "a " "b" in C++, "a " + "b" in QML
+    static QString literal() { return "\"(?:[^\"\\\\]|\\\\.)*\"(?:[\\s+]*\"(?:[^\"\\\\]|\\\\.)*\")*"; }
+
+    static QString joined(const QString& literals)
+    {
+        QString text = literals.mid(1, literals.size() - 2);
+        return text.remove(QRegularExpression("(?<!\\\\)\"[\\s+]*\"")).replace("\\n", "\n").replace("\\\"", "\"");
+    }
+
     // What stands between the quotes after this
     static void collect(QList<Text>& texts, const QByteArray& context, const QString& code, const QString& call)
     {
-        const QRegularExpression pattern("\\b" + call + "\"((?:[^\"\\\\]|\\\\.)*)\"(?:, \"([^\"]*)\")?");
+        // Moved or renamed
+        QVERIFY2(!code.isEmpty(), context);
+        const QRegularExpression pattern("\\b" + call + "\\s*(" + literal() + ")(?:, \"([^\"]*)\")?\\s*[,)]");
         QRegularExpressionMatchIterator matches = pattern.globalMatch(code);
         const int before = texts.size();
         while (matches.hasNext()) {
             const QRegularExpressionMatch match = matches.next();
-            QString english = match.captured(1);
-            texts += {context, english.replace("\\n", "\n").replace("\\\"", "\""), match.captured(2).toUtf8()};
+            texts += {context, joined(match.captured(1)), match.captured(2).toUtf8()};
         }
-        // One that is put together from pieces, or isn't a text in quotes, would be missed
+        // One that isn't a text in quotes would be missed
         QCOMPARE(texts.size() - before, code.count(QRegularExpression("\\b" + call + "(?!\\))")));
     }
 
@@ -136,7 +146,7 @@ class TestTexts : public SettingsTest
         return start < 0 || (!to.isEmpty() && end < 0) ? QString() : code.mid(start, end < 0 ? -1 : end - start);
     }
 
-    // Everything the new screens show
+    // Everything the app shows
     static QList<Text> allTexts()
     {
         QList<Text> texts;
@@ -160,20 +170,29 @@ class TestTexts : public SettingsTest
         // The details of a PC
         collect(texts, "ComputerModel", source("gui/computermodel.cpp"), "tr\\(");
         collect(texts, "ServerPermissions", source("backend/serverpermissions.cpp"), "tr\\(");
-        // Quitting a game, and what can go wrong then
-        collect(texts, "QuitSegue", source("gui/QuitSegue.qml"), "qsTr\\(");
+        // Starting and quitting, also from the command line, and what can go wrong then
+        for (const char* page : {"StreamSegue", "QuitSegue", "CliPair", "CliQuitStreamSegue", "CliStartStreamSegue"}) {
+            collect(texts, page, source(QString("gui/%1.qml").arg(page)), "qsTr\\(");
+        }
+        for (const char* file : {"listapps", "pair", "quitstream", "startstream"}) {
+            collect(texts, "QObject", source(QString("cli/%1.cpp").arg(file)), "QObject::tr\\(");
+        }
+        collect(texts, "NvHTTP", source("backend/nvhttp.cpp"), "tr\\(");
         collect(texts, "PendingQuitTask", part(manager, "class PendingQuitTask", "\nvoid "), "tr\\(");
         // What can go wrong in the speed test
         collect(texts, "SpeedTest", source("backend/speedtest.cpp"), "tr\\(");
         collect(texts, "SpeedTestClient", source("backend/speedtestclient.cpp"), "tr\\(");
-        // The messages over the stream on the stream menu's way. The rest of the session's texts are older.
-        const QString session = source("streaming/session.cpp");
-        collect(texts, "Session", part(session, "void Session::toggleStreamMenu", "bool Session::isMenuOpen"), "tr\\(");
-        collect(texts, "Session", part(session, "void Session::copyClipboardFromPc", "bool Session::populateDecoderProperties"), "tr\\(");
-        collect(texts, "Session", part(session, "static QString microphoneMutedText", "void Session::exec("), "tr\\(");
-        // The question before the app closes; the messages of the old look come with their own task
-        collect(texts, "main", part(source("gui/main.qml"), "title: qsTr(\"Quit Opossum Play?\")"), "qsTr\\(");
+        // Notices over the stream, warnings before it and errors after it
+        collect(texts, "Session", source("streaming/session.cpp"), "tr\\(");
+        collect(texts, "main", source("gui/main.qml"), "qsTr\\(");
         return texts;
+    }
+
+    // What the app was called, but not the name of another program or the end of a file's name
+    static bool hasOldName(const QString& text)
+    {
+        return QRegularExpression("(?<!\\*\\.)\\b(Pheme|Artemis|Moonlight(?! Internet Hosting Tool))\\b", QRegularExpression::CaseInsensitiveOption)
+            .match(text).hasMatch();
     }
 
     // %1, %L1, %n and the like, but no "100%"
@@ -199,6 +218,42 @@ private slots:
         SettingsTest::cleanup();
     }
 
+    // The program, its window, its installer and the Mac's own questions carry the new name.
+    // What finds the settings and replaces the installed Pheme must stay as it was.
+    void programName()
+    {
+        const QString session = source("streaming/session.cpp");
+        QVERIFY(session.contains("m_Computer->name + \" - Opossum Play\""));
+
+        QString plist = source("Info.plist");
+        QVERIFY(plist.contains("<string>io.github.vefilippo.Pheme</string>"));
+        plist.remove("io.github.vefilippo.Pheme");
+        QVERIFY(!hasOldName(plist));
+        QVERIFY(plist.contains("<key>CFBundleName</key>"));
+
+        const QString product = source("../wix/Artemis/Product.wxs");
+        QVERIFY(product.contains("<?define ShortName = \"Opossum Play\" ?>"));
+        QVERIFY(product.contains("<?define InstallFolder = \"Opossum Play\" ?>"));
+        QVERIFY(product.contains("UpgradeCode=\"676635af-be7c-4232-9911-cc4c4b793916\""));
+        QVERIFY(product.contains("Key=\"Software\\Pheme\""));
+        QVERIFY(product.contains("%LOCALAPPDATA%\\Pheme"));
+        // An upgrade must not throw the settings folder away
+        QVERIFY(product.contains("Condition=\"NOT UPGRADINGPRODUCTCODE\""));
+
+        const QString bundle = source("../wix/ArtemisSetup/Bundle.wxs");
+        QVERIFY(bundle.contains("<Bundle Name=\"Opossum Play\""));
+        QVERIFY(bundle.contains("UpgradeCode=\"271c88dc-d258-4f1a-9a7b-419370743f54\""));
+        QVERIFY(!hasOldName(source("../wix/ArtemisSetup/RtfTheme.wxl")));
+
+        const QString program = source("main.cpp");
+        QCOMPARE(program.count("setApplicationName(\"Pheme\")"), 2);
+        QCOMPARE(program.count("setOrganizationName(\"Pheme\")"), 2);
+        QVERIFY(source("cli/commandlineparser.cpp").contains("showInfo(\"Opossum Play \""));
+        QVERIFY(product.contains("AllowSameVersionUpgrades=\"yes\""));
+        // Also the title of the main window
+        QVERIFY(program.contains("setApplicationDisplayName(\"Opossum Play\")"));
+    }
+
     void italianComplete()
     {
         QTranslator italian;
@@ -207,14 +262,18 @@ private slots:
         const QStringList same = {"OK", "Mbps", "MB", "%", "V-Sync", "HDR", "H.264", "HEVC", "AV1", "Vulkan", "OpenGL",
                                   "Stereo", "5.1", "7.1", "Hardware", "Software", "Bitrate", "Controller", "App",
                                   "720p", "1080p", "1440p", "4K", "Desktop", "Passphrase", "Renderer", "Online", "Offline", "PIN", "Menu", "UUID: ",
-                                  "Touch", "Mouse",
+                                  "Touch", "Mouse", "touch", "mouse", "controller", "No", "ID: ", "IPv6: ",
                                   // Keys, as they are written on a keyboard
-                                  "Ctrl+Alt+Shift+", "Control+Option+Shift+"};
+                                  "Ctrl+Alt+Shift+", "Control+Option+Shift+", "Select+L1+R1+Y", "Start+Select+L1+R1"};
         const QList<Text> texts = allTexts();
-        QVERIFY(texts.size() > 280);
+        if (QTest::currentTestFailed()) {
+            return;
+        }
+        QVERIFY(texts.size() > 380);
         for (const char* context : {"HomePage", "ConsoleDialogs", "ComputerModel", "PendingPairingTask", "PendingOTPPairingTask", "main",
                                     "ServerPermissions", "QuitSegue", "PendingQuitTask", "SpeedTest", "SpeedTestClient",
-                                    "StreamMenu", "Session"}) {
+                                    "StreamMenu", "Session", "StreamSegue", "CliPair", "CliQuitStreamSegue", "CliStartStreamSegue",
+                                    "QObject", "NvHTTP"}) {
             QVERIFY2(std::any_of(texts.begin(), texts.end(), [&](const Text& text) { return text.context == context; }), context);
         }
         QStringList wrong;
@@ -223,18 +282,21 @@ private slots:
             const QString plain = QString(text.english).remove(QRegularExpression("%[0-9] ?"));
             if (words.isEmpty() || placeholders(words) != placeholders(text.english)
                 || (words == text.english && !same.contains(plain) && plain.contains(QRegularExpression("[A-Za-z]")))
-                // The name of another program
-                || QRegularExpression("\\b(host|Pheme|Moonlight(?! Internet Hosting Tool))\\b").match(words).hasMatch()) {
+                || QRegularExpression("\\bhost\\b").match(words).hasMatch() || hasOldName(words)) {
                 wrong += QString("%1: \"%2\" is \"%3\"").arg(QString(text.context), text.english, words);
             }
         }
         QVERIFY2(wrong.isEmpty(), qPrintable('\n' + wrong.join('\n')));
 
-        // In the whole file: nothing unfinished, the same placeholders, and the .qm is made from it
+        // In the whole file: nothing unfinished, the same placeholders, no old name, and the .qm is made from it
         QXmlStreamReader file(source("languages/qml_it.ts"));
         QByteArray context;
         QString english;
         QByteArray comment;
+        QSet<QString> known;
+        for (const Text& text : texts) {
+            known += text.context + '\n' + text.english + '\n' + text.comment;
+        }
         int finished = 0;
         while (!file.atEnd()) {
             if (file.readNext() != QXmlStreamReader::StartElement) {
@@ -251,14 +313,41 @@ private slots:
                 QVERIFY2(!file.attributes().hasAttribute("type"), qPrintable(context + ": " + english));
                 const QString words = file.readElementText();
                 QCOMPARE(italian.translate(context, english.toUtf8(), comment), words);
-                if (placeholders(words) != placeholders(english)) {
+                if (placeholders(words) != placeholders(english) || hasOldName(words) || hasOldName(english)) {
                     wrong += QString("%1: \"%2\" is \"%3\"").arg(QString(context), english, words);
                 }
                 finished++;
             }
         }
         QVERIFY2(!file.hasError(), qPrintable(file.errorString()));
-        QVERIFY(finished > texts.size());
+        QVERIFY(finished > known.size());
+        QVERIFY2(wrong.isEmpty(), qPrintable('\n' + wrong.join('\n')));
+    }
+
+    void noOldNames()
+    {
+        // Every text that can be translated, with its context and comment
+        const QRegularExpression calls("\\b(?:qsTr|qsTranslate|tr|translate|QT_TR_NOOP|QT_TRANSLATE_NOOP)\\(\\s*((?:" + literal() + "[\\s,]*)+)");
+        QStringList wrong;
+        int found = 0;
+        QDirIterator files(QFINDTESTDATA("../../app/"), {"*.qml", "*.cpp", "*.h", "*.mm"}, QDir::Files, QDirIterator::Subdirectories);
+        while (files.hasNext()) {
+            files.next();
+            QFile file(files.filePath());
+            QVERIFY2(file.open(QIODevice::ReadOnly), qPrintable(files.filePath()));
+            const QString code = QString::fromUtf8(file.readAll());
+            // What --help says isn't translated
+            const bool all = files.fileName() == "commandlineparser.cpp";
+            QRegularExpressionMatchIterator matches = (all ? QRegularExpression('(' + literal() + ')') : calls).globalMatch(code);
+            while (matches.hasNext()) {
+                const QString text = joined(matches.next().captured(1));
+                if (hasOldName(text)) {
+                    wrong += files.fileName() + ": " + text;
+                }
+                found++;
+            }
+        }
+        QVERIFY(found > 500);
         QVERIFY2(wrong.isEmpty(), qPrintable('\n' + wrong.join('\n')));
     }
 

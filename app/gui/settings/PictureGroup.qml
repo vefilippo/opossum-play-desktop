@@ -1,6 +1,5 @@
 import QtQuick 2.15
 
-import SdlGamepadKeyNavigation 1.0
 import StreamingPreferences 1.0
 import SystemProperties 1.0
 
@@ -9,7 +8,7 @@ import "qrc:/gui/kit"
 SettingsGroup {
     id: group
 
-    // The dialog that measures the connection. Loaded when it is asked for: it needs main.qml.
+    // The dialog that measures the connection. Another one in the tests.
     property url speedTestDialog: "qrc:/gui/SpeedTestDialog.qml"
 
     // The screens of this computer, as StreamingPreferences wants them
@@ -32,8 +31,6 @@ SettingsGroup {
 
     readonly property var pc: page.selectedPc
     readonly property bool canTest: !!pc && pc.online && pc.paired
-    // The speed test is open, and a controller sends the keys of its buttons
-    property bool testing: false
 
     function readScreens() {
         SystemProperties.refreshDisplays()
@@ -62,12 +59,6 @@ SettingsGroup {
         return qsTr("Tests %1.").arg(pc.name)
     }
 
-    function setTesting(on) {
-        testing = on
-        // The buttons of the speed test are Qt's: a controller reaches them with Tab and presses them with Space
-        SdlGamepadKeyNavigation.setUiNavMode(on)
-    }
-
     function testConnection() {
         const reason = testButton.focusReason
         // The dialog looks the PC up at each start, and its place in the list can change until then
@@ -75,7 +66,6 @@ SettingsGroup {
         const isListed = () => !!pc && pc.uuid === uuid
         let lastName = pc.name
         const component = Qt.createComponent(speedTestDialog)
-        // It takes the focus only when told so on Qt 5. Return would then press the button behind it again.
         const dialog = component.createObject(group, {
             computerModel: pc.model,
             computerIndex: Qt.binding(() => isListed() ? pc.index : -1),
@@ -83,8 +73,7 @@ SettingsGroup {
                 if (isListed())
                     lastName = pc.name
                 return lastName
-            }),
-            focus: true
+            })
         })
         if (!dialog) {
             console.warn(component.errorString())
@@ -94,19 +83,12 @@ SettingsGroup {
             // The app may be closing, and the page is gone
             if (!testButton)
                 return
-            setTesting(false)
-            // The dialog gave it to the whole page. The PC may be off by now.
-            const target = testButton.enabled ? testButton : bitrateSlider
-            target.takeFocus(reason)
+            // The dialog gives the focus back to the button, but the PC may be off by now
+            if (!testButton.enabled)
+                bitrateSlider.takeFocus(reason)
             dialog.destroy()
         })
-        setTesting(true)
         dialog.open()
-    }
-
-    Component.onDestruction: {
-        if (testing)
-            setTesting(false)
     }
 
     title: qsTr("Picture")

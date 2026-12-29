@@ -1,12 +1,12 @@
-import QtQuick 2.9
-import QtQuick.Controls 2.2
-import QtQuick.Layouts 1.3
+import QtQuick 2.15
 
 import SpeedTest 1.0
 import StreamingPreferences 1.0
 
-// Measures how much of a stream gets from the host to this device (Apollo's built-in speed test).
-NavigableDialog {
+import "qrc:/gui/kit"
+
+// Measures how much of a stream gets from the PC to this device (Apollo's built-in speed test).
+KitDialog {
     id: dialog
 
     property var computerModel
@@ -14,19 +14,12 @@ NavigableDialog {
     property string pcName: ""
 
     property int recommendedKbps: 0
+    // What is measured now
+    property string step: ""
+    // How the test ended: "finished", "failed" or "cancelled", "" before
+    property string outcome: ""
+    // The same in words
     property string summary: ""
-    property string status: ""
-    property bool done: false
-
-    title: qsTr("Speed test: %1").arg(pcName)
-    // The PC says its name itself. The header is the style's own label.
-    Component.onCompleted: {
-        if (header && header.textFormat !== undefined) {
-            header.textFormat = Text.PlainText
-        }
-    }
-    closePolicy: Popup.CloseOnEscape
-    modal: true
 
     function formatMbps(kbps) {
         return (kbps / 1000).toLocaleString(Qt.locale(), 'f', kbps % 1000 === 0 ? 0 : 1)
@@ -35,16 +28,31 @@ NavigableDialog {
     function clearResults() {
         results.clear()
         recommendedKbps = 0
+        step = ""
+        outcome = ""
         summary = ""
-        status = ""
-        done = false
     }
+
+    function end(how, words) {
+        outcome = how
+        summary = words
+    }
+
+    objectName: "speedTestDialog"
+    title: qsTr("Speed test: %1").arg(pcName)
+    message: qsTr("Measures how much of a stream gets from %1 to this device, at 5 to 80 Mbps. It takes up to 25 seconds. Don't run it while streaming.").arg(pcName)
+    acceptText: ""
+    rejectText: qsTr("Close")
+    initialFocus: testButton
+
+    onAboutToShow: clearResults()
+    onClosed: speedTest.cancel()
 
     SpeedTest {
         id: speedTest
 
         onStepStarted: function(bitrateKbps) {
-            dialog.status = qsTr("Testing %1 Mbps…").arg(dialog.formatMbps(bitrateKbps))
+            dialog.step = qsTr("Testing %1 Mbps…").arg(dialog.formatMbps(bitrateKbps))
         }
         onStepFinished: function(bitrateKbps, receivedKbps, lossPercent, jitterMs) {
             results.append({
@@ -53,126 +61,114 @@ NavigableDialog {
                             .arg(dialog.formatMbps(Math.round(receivedKbps)))
                             .arg(lossPercent.toLocaleString(Qt.locale(), 'f', 1))
                             .arg(jitterMs.toLocaleString(Qt.locale(), 'f', 1)),
-                "bad": lossPercent > 1.0
+                "lossy": lossPercent > 1.0
             })
         }
         onFinished: function(rttMs, recommendedKbps) {
-            dialog.status = ""
-            dialog.done = true
             dialog.recommendedKbps = recommendedKbps
             if (recommendedKbps > 0) {
-                dialog.summary = qsTr("Round trip: %1 ms · Recommended bitrate: %2 Mbps")
-                                    .arg(rttMs).arg(dialog.formatMbps(recommendedKbps))
-            }
-            else {
-                dialog.summary = qsTr("Round trip: %1 ms · This connection loses too much even at 5 Mbps: streaming will stutter.")
-                                    .arg(rttMs)
+                dialog.end("finished", qsTr("Round trip: %1 ms · Recommended bitrate: %2 Mbps")
+                                           .arg(rttMs).arg(dialog.formatMbps(recommendedKbps)))
+                // Also while another program is active: nothing has the active focus then
+                if (testButton.focus) {
+                    tooEarly.restart()
+                    useButton.takeFocus(testButton.focusReason)
+                }
+            } else {
+                dialog.end("finished", qsTr("Round trip: %1 ms · This connection loses too much even at 5 Mbps: streaming will stutter.")
+                                           .arg(rttMs))
             }
         }
         onFailed: function(message) {
-            dialog.status = message
-            dialog.done = true
+            dialog.end("failed", message)
         }
+    }
+
+    // The focus has just moved from "Cancel" to "Use": a press may still be meant for "Cancel"
+    Timer {
+        id: tooEarly
+        objectName: "tooEarly"
+        interval: 400
     }
 
     ListModel {
         id: results
     }
 
-    onAboutToShow: clearResults()
-    onClosed: speedTest.cancel()
-
-    ColumnLayout {
-        spacing: 10
-
-        Label {
-            Layout.maximumWidth: 520
-            wrapMode: Text.Wrap
-            textFormat: Text.PlainText
-            text: qsTr("Measures how much of a stream gets from %1 to this device, at 5 to 80 Mbps. It takes up to 25 seconds. Don't run it while streaming.").arg(dialog.pcName)
-        }
+    Column {
+        id: lines
+        width: parent.width
+        spacing: 6
+        visible: results.count > 0
 
         Repeater {
             model: results
-            Label {
-                Layout.maximumWidth: 520
-                wrapMode: Text.Wrap
-                text: model.line
-                // Only lossy rows get a colour; the others keep the theme's text colour.
-                // (palette needs QtQuick.Controls 2.3, which the Qt 5.15 build doesn't import.)
-                Component.onCompleted: {
-                    if (model.bad) {
-                        color = "#e57373"
-                    }
-                }
+
+            KitText {
+                width: lines.width
+                muted: true
+                // The colour alone would not say it
+                text: model.lossy ? model.line + " · " + qsTr("too much lost") : model.line
+                color: model.lossy ? Theme.danger : Theme.textMuted
             }
         }
+    }
 
-        RowLayout {
-            visible: speedTest.running
-            BusyIndicator {
-                running: speedTest.running
-                Layout.preferredWidth: 32
-                Layout.preferredHeight: 32
-            }
-            Label {
-                textFormat: Text.PlainText
-                text: dialog.status
-            }
+    Row {
+        spacing: 12
+        visible: speedTest.running
+
+        KitBusy {
+            anchors.verticalCenter: parent.verticalCenter
+            running: speedTest.running
         }
 
-        Label {
-            visible: !speedTest.running && dialog.status !== ""
-            Layout.maximumWidth: 520
-            wrapMode: Text.Wrap
-            textFormat: Text.PlainText
-            text: dialog.status
-            color: "#e57373"
+        KitText {
+            muted: true
+            text: dialog.step
         }
+    }
 
-        Label {
-            visible: dialog.summary !== ""
-            Layout.maximumWidth: 520
-            wrapMode: Text.Wrap
-            font.bold: true
-            text: dialog.summary
-        }
+    KitText {
+        width: parent.width
+        visible: text !== ""
+        text: dialog.summary
+        color: dialog.outcome === "failed" ? Theme.danger : dialog.outcome === "cancelled" ? Theme.textMuted : Theme.text
+    }
 
-        RowLayout {
-            Layout.alignment: Qt.AlignRight
-            spacing: 10
+    // Side by side, or one below the other when the texts are long
+    Flow {
+        width: parent.width
+        spacing: 12
 
-            Button {
-                text: dialog.done ? qsTr("Test again") : qsTr("Start")
-                visible: !speedTest.running
-                onClicked: {
+        // One button for both, so that the focus stays on it when a test starts or is cancelled
+        KitButton {
+            id: testButton
+            text: speedTest.running ? qsTr("Cancel") : dialog.outcome !== "" ? qsTr("Test again") : qsTr("Start")
+            onClicked: {
+                if (speedTest.running) {
+                    speedTest.cancel()
+                    dialog.end("cancelled", qsTr("Cancelled."))
+                } else {
                     dialog.clearResults()
                     speedTest.start(dialog.computerModel, dialog.computerIndex)
                 }
             }
-            Button {
-                visible: dialog.done && dialog.recommendedKbps > 0
-                text: qsTr("Use %1 Mbps").arg(dialog.formatMbps(dialog.recommendedKbps))
-                onClicked: {
-                    // Like setting the bitrate by hand in Settings: stop adjusting it automatically.
-                    StreamingPreferences.autoAdjustBitrate = false
-                    StreamingPreferences.bitrateKbps = dialog.recommendedKbps
-                    StreamingPreferences.save()
-                    dialog.close()
-                }
-            }
-            Button {
-                text: speedTest.running ? qsTr("Cancel") : qsTr("Close")
-                onClicked: {
-                    if (speedTest.running) {
-                        speedTest.cancel()
-                        dialog.status = qsTr("Cancelled.")
-                        dialog.done = true
-                    }
-                    else {
-                        dialog.close()
-                    }
-                }
+        }
+
+        KitButton {
+            id: useButton
+            visible: dialog.recommendedKbps > 0
+            primary: true
+            text: qsTr("Use %1 Mbps").arg(dialog.formatMbps(dialog.recommendedKbps))
+            onClicked: {
+                if (tooEarly.running)
+                    return
+                // Like setting the bitrate by hand in Settings: stop adjusting it automatically.
+                StreamingPreferences.autoAdjustBitrate = false
+                StreamingPreferences.bitrateKbps = dialog.recommendedKbps
+                StreamingPreferences.save()
+                dialog.close()
             }
         }
     }

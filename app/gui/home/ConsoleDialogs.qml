@@ -1,13 +1,10 @@
 import QtQuick 2.15
-import QtQuick.Window 2.15
 
 import ComputerManager 1.0
 import ComputerModel 1.0
-import SdlGamepadKeyNavigation 1.0
 import SystemProperties 1.0
 
 import "qrc:/gui/kit"
-import "qrc:/gui/kit/KitFocus.js" as Focus
 
 // Everything the home screen asks or says about a console. The list can change while a dialog is open:
 // a dialog keeps the uuid of its PC, looks up the row when it acts, and closes when the PC is gone.
@@ -81,10 +78,21 @@ Item {
             removeDialog.open()
     }
 
+    // The first line of each part is its heading, and the names before a colon are quieter than what follows
+    function formattedDetails(details) {
+        const escaped = details.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        return escaped.split("\n\n").map(part => {
+            const lines = part.split("\n")
+            const heading = `<span style="font-family:'${Theme.headingFont}'; font-size:17px; font-weight:600">${lines[0]}</span>`
+            return [heading].concat(lines.slice(1).map(line =>
+                line.replace(/^([^:]+:) /, `<span style="color:${Theme.textMuted}">$1</span> `))).join("<br>")
+        }).join("<br><br>")
+    }
+
     function details(uuid) {
         if (!take(uuid))
             return
-        detailsText.text = read(ComputerModel.DetailsRole)
+        detailsText.text = formattedDetails(read(ComputerModel.DetailsRole))
         detailsDialog.open()
     }
 
@@ -105,30 +113,23 @@ Item {
         if (!take(uuid))
             return
         const component = Qt.createComponent(speedTestDialog)
-        // It takes the focus only when told so on Qt 5
         const dialog = component.createObject(dialogs, {
             computerModel: computerModel,
             computerIndex: Qt.binding(() => dialogs.row),
-            pcName: Qt.binding(() => dialogs.pcName),
-            focus: true
+            pcName: Qt.binding(() => dialogs.pcName)
         })
         if (!dialog) {
             console.warn(component.errorString())
             return
         }
-        const memory = Focus.remember(dialogs.Window.activeFocusItem, dialogs)
         dialog.closed.connect(() => {
             // The app may be closing
             if (!dialogs)
                 return
             openSpeedTest = null
-            SdlGamepadKeyNavigation.setUiNavMode(false)
-            Focus.restore(memory)
             dialog.destroy()
         })
         openSpeedTest = dialog
-        // Its buttons are Qt's: a controller reaches them with Tab and presses them with Space
-        SdlGamepadKeyNavigation.setUiNavMode(true)
         dialog.open()
     }
 
@@ -184,11 +185,6 @@ Item {
 
     objectName: "consoleDialogs"
     visible: false
-
-    Component.onDestruction: {
-        if (openSpeedTest)
-            SdlGamepadKeyNavigation.setUiNavMode(false)
-    }
 
     Connections {
         target: dialogs.computerModel
@@ -508,7 +504,7 @@ Item {
             // Else the dialog gives the focus to its button while someone selects, and Ctrl+C with it.
             // Arrows scroll or leave it, so the keyboard selects all of it, with Ctrl+A.
             activeFocusOnTab: true
-            textFormat: TextEdit.PlainText
+            textFormat: TextEdit.RichText
             wrapMode: TextEdit.Wrap
             color: Theme.text
             selectionColor: Theme.accent

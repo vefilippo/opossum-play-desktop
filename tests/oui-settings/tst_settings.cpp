@@ -110,7 +110,7 @@ class TestSettings : public SettingsTest
         return ok && ok->isEnabled();
     }
 
-    // As the app: the speed test dialog uses main.qml's stackView
+    // As the app
     static Stage::Qml pictureInAStackView()
     {
         return {"T.StackView {\n"
@@ -1230,8 +1230,8 @@ private slots:
             stage.settle();
             QCOMPARE(stage.takeLog(), QString("open Den 3 true "));
             QCOMPARE(stage.focusedName(), QString("speedTestContent"));
-            // A controller sends the keys of Qt's own buttons meanwhile
-            QCOMPARE(fakeGamepads().uiNavMode, 1);
+            // A controller goes on with arrows and Return
+            QCOMPARE(fakeGamepads().uiNavMode, 0);
             // Sets 42 Mbps and closes
             stage.key(Qt::Key_U);
             QTRY_COMPARE(stage.focused(), button);
@@ -1296,30 +1296,20 @@ private slots:
         QTRY_COMPARE(stage.focusedName(), QString("bitrateKbps"));
     }
 
-    void controllerKeysAfterTheGroupIsGone()
+    void dialogGoesWithItsGroup()
     {
-        {
-            Stage stage(pictureInAStackView());
-            QVERIFY2(stage.ready(), qPrintable(stage.error()));
-            QTRY_VERIFY(stage.group());
-            stage.group()->setProperty("speedTestDialog", QUrl::fromLocalFile(QFINDTESTDATA("FakeSpeedTestDialog.qml")));
-            stage.item("settingsPage")->setProperty("selectedPc", pc(true, true));
-            // Without the dialog the group leaves it alone
-            fakeGamepads().setUiNavMode(true);
-            stage.item("settingsPage")->setProperty("group", "app");
-            stage.settle();
-            QCOMPARE(fakeGamepads().uiNavMode, 1);
-            stage.item("settingsPage")->setProperty("group", "picture");
-            stage.settle();
-            fakeGamepads().setUiNavMode(false);
-            stage.group()->setProperty("speedTestDialog", QUrl::fromLocalFile(QFINDTESTDATA("FakeSpeedTestDialog.qml")));
-            stage.click(stage.item("testConnection"));
-            stage.settle();
-            QCOMPARE(fakeGamepads().uiNavMode, 1);
-            stage.item("settingsPage")->setProperty("group", "app");
-            QTRY_COMPARE(fakeGamepads().uiNavMode, 0);
-        }
-        QCOMPARE(fakeGamepads().uiNavMode, 0);
+        Stage stage(pictureInAStackView());
+        QVERIFY2(stage.ready(), qPrintable(stage.error()));
+        QTRY_VERIFY(stage.group());
+        stage.group()->setProperty("speedTestDialog", QUrl::fromLocalFile(QFINDTESTDATA("FakeSpeedTestDialog.qml")));
+        stage.item("settingsPage")->setProperty("selectedPc", pc(true, true));
+        stage.click(stage.item("testConnection"));
+        stage.settle();
+        QVERIFY(stage.item("speedTestContent"));
+        stage.takeLog();
+        stage.item("settingsPage")->setProperty("group", "app");
+        QTRY_COMPARE(stage.host->property("log").toString(), QString("gone "));
+        QTRY_VERIFY(!stage.item("speedTestContent"));
     }
 
     void windowModeNamesTheBest()

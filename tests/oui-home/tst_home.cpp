@@ -206,6 +206,7 @@ private slots:
         Stage stage(mainQml());
         QVERIFY2(stage.window, qPrintable(stage.error()));
         QTRY_VERIFY(evaluate(stage, "noHwDecoderDialog.activeFocus").toBool());
+        QCOMPARE(stage.focused(), stage.control("OK"));
         QVERIFY(!stage.item("homePage")->hasActiveFocus());
         stage.key(Qt::Key_Escape);
         QTRY_VERIFY(!evaluate(stage, "noHwDecoderDialog.visible").toBool());
@@ -525,17 +526,49 @@ private slots:
     }
 
     // Started from the card: the game is shown, wherever it is
+    void backFromAnAutomaticStart_data()
+    {
+        QTest::addColumn<bool>("connects");
+        QTest::addColumn<QString>("goesWrong");
+        QTest::newRow("no error") << true << "";
+        QTest::newRow("failed start") << false << "stream";
+        QTest::newRow("error after it connected") << true << "stream";
+        QTest::newRow("the game wasn't quit") << true << "quit";
+    }
+
     void backFromAnAutomaticStart()
     {
+        QFETCH(bool, connects);
+        QFETCH(QString, goesWrong);
         FakeAppModel::s_Start["u-attic"] = manyGames(60, 50);
         Stage stage(mainQml());
         QVERIFY2(stage.window, qPrintable(stage.error()));
         stage.key(Qt::Key_Return);
         rest(stage);
-        endStream(stage);
+        QTRY_COMPARE(pcGames().session->started, 1);
+        if (connects) {
+            emit pcGames().session->connectionStarted();
+        }
+        if (goesWrong == "quit") {
+            emit pcGames().session->quitStarting();
+            rest(stage);
+            QVERIFY(isOpen(stage, "QuitSegue"));
+            emit fakeComputers().quitAppCompleted(QVariant(s_Error));
+            rest(stage);
+        } else {
+            if (goesWrong == "stream") {
+                emit pcGames().session->displayLaunchError(s_Error);
+            }
+            endStream(stage);
+        }
+        if (goesWrong != "") {
+            QTRY_COMPARE(stage.focused(), stage.control("OK"));
+            stage.key(Qt::Key_Return);
+        }
         QTRY_COMPARE(stage.focused(), tile(stage, 50));
         stage.settle();
         QVERIFY(inView(tile(stage, 50)));
+        QVERIFY(tile(stage, 50)->property("visualFocus").toBool());
     }
 
     void quitAndPlay()
@@ -770,6 +803,7 @@ private slots:
     // The app's own SpeedTestDialog
     void realSpeedTest()
     {
+        fakeGamepads().setUiNavMode(false);
         Stage stage(mainQml());
         QVERIFY2(stage.window, qPrintable(stage.error()));
         QQuickItem* den = card(stage, "u-den");
@@ -777,7 +811,7 @@ private slots:
         press(stage, Qt::Key_Menu);
         choose(stage, "Test connection");
         QTRY_VERIFY(stage.control("Start"));
-        QCOMPARE(fakeGamepads().uiNavMode, 1);
+        QCOMPARE(fakeGamepads().uiNavMode, 0);
         // Another PC comes in front
         QList<FakePc> more = pcs().pcs();
         more.prepend({"u-aa", "Aa", Model::Online});
@@ -786,7 +820,7 @@ private slots:
         stage.click(stage.control("Start"));
         QCOMPARE(FakeSpeedTest::s_Started, QStringList{"u-den"});
         stage.key(Qt::Key_Escape);
-        QTRY_VERIFY(!stage.control("Start"));
+        QTRY_VERIFY(!stage.control("Close"));
         QTRY_COMPARE(stage.focused(), den);
         QCOMPARE(fakeGamepads().uiNavMode, 0);
         QCOMPARE(depth(stage), 1);
@@ -798,6 +832,62 @@ private slots:
         QTRY_VERIFY(!stage.control("Start"));
         QTRY_COMPARE(focusedCard(stage), QString("u-shed"));
         QCOMPARE(fakeGamepads().uiNavMode, 0);
+    }
+
+    // With what a controller sends: arrows and Return
+    void speedTestByController()
+    {
+        // As in the app, where it is off until someone turns it on
+        fakeGamepads().setUiNavMode(false);
+        prefs()->autoAdjustBitrate = true;
+        Stage stage(mainQml());
+        QVERIFY2(stage.window, qPrintable(stage.error()));
+        QQuickItem* den = card(stage, "u-den");
+        stage.focus(den);
+        press(stage, Qt::Key_Menu);
+        choose(stage, "Test connection");
+        const auto isOn = [&](const char* text) {
+            stage.settle();
+            return stage.focused() && stage.focused() == stage.control(text) && stage.hasRing(stage.focused())
+                   && fakeGamepads().uiNavMode == 0;
+        };
+        QTRY_VERIFY(isOn("Start"));
+        stage.key(Qt::Key_Down);
+        QVERIFY(isOn("Close"));
+        stage.key(Qt::Key_Up);
+        QVERIFY(isOn("Start"));
+
+        stage.key(Qt::Key_Return);
+        QVERIFY(isOn("Cancel"));
+        QCOMPARE(FakeSpeedTest::s_Started, QStringList{"u-den"});
+        FakeSpeedTest* test = FakeSpeedTest::s_Last;
+        emit test->stepStarted(5000);
+        QVERIFY(isOn("Cancel"));
+        emit test->stepFinished(5000, 5000, 0, 0.4);
+        emit test->stepStarted(80000);
+        emit test->stepFinished(80000, 61500, 21.3, 4);
+        test->finish(12, 40000);
+        QVERIFY(isOn("Use 40 Mbps"));
+        stage.key(Qt::Key_Left);
+        QVERIFY(isOn("Test again"));
+        stage.key(Qt::Key_Right);
+        QVERIFY(isOn("Use 40 Mbps"));
+        stage.key(Qt::Key_Down);
+        QVERIFY(isOn("Close"));
+        stage.key(Qt::Key_Up);
+        stage.key(Qt::Key_Right);
+        QVERIFY(isOn("Use 40 Mbps"));
+
+        // Not at once: it could be meant for Cancel
+        const QObject* tooEarly = dialog(stage, "tooEarly");
+        QVERIFY(tooEarly);
+        QTRY_VERIFY(!tooEarly->property("running").toBool());
+        stage.key(Qt::Key_Return);
+        QTRY_VERIFY(!stage.control("Close"));
+        QTRY_COMPARE(stage.focused(), den);
+        QCOMPARE(prefs()->bitrateKbps, 40000);
+        QCOMPARE(fakeGamepads().uiNavMode, 0);
+        QCOMPARE(depth(stage), 1);
     }
 
     // A PC says its own name and those of its games, so they are no markup in the older pages, either

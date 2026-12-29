@@ -1,9 +1,13 @@
 <RCC>
     <qresource prefix="/">
         <file>res/no_app_image.png</file>
-        <file>res/pheme.svg</file>
-        <file>res/baseline-help_outline-24px.svg</file>
-        <file>res/baseline-error_outline-24px.svg</file>
+        <file>res/opossum-play.svg</file>
+        <file>res/icon/16.png</file>
+        <file>res/icon/24.png</file>
+        <file>res/icon/32.png</file>
+        <file>res/icon/48.png</file>
+        <file>res/icon/64.png</file>
+        <file>res/icon/256.png</file>
         <file>languages/qml_de.ts</file>
         <file>languages/qml_de.qm</file>
         <file>languages/qml_fr.ts</file>

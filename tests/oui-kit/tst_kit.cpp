@@ -1,5 +1,6 @@
 #include <QtTest>
 #include <QAccessible>
+#include <QDesktopServices>
 #include <QDirIterator>
 #include <QFontInfo>
 #include <QJSValue>
@@ -9,6 +10,7 @@
 #include <QQuickItem>
 #include <QQuickView>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QSGRendererInterface>
 #include <QStyleHints>
 
@@ -16,6 +18,7 @@
 #include <functional>
 
 #include "appfonts.h"
+#include "longerlanguage.h"
 #include "nothingcut.h"
 #include "quietwindow.h"
 
@@ -35,13 +38,25 @@ static void collectWarnings(QtMsgType type, const QMessageLogContext& context, c
     g_TestLibHandler(type, context, text);
 }
 
+// What KitMessage asks of the computer
+class FakeSystemProperties : public QObject
+{
+    Q_OBJECT
+    Q_PROPERTY(bool hasBrowser READ hasBrowser CONSTANT)
+
+public:
+    inline static bool s_HasBrowser = true;
+    bool hasBrowser() const { return s_HasBrowser; }
+};
+
 // A window with QML in it
 class Stage
 {
 public:
     enum Kind { View, AppWindow };
 
-    // The body goes into an item called "host", with a "log" to write to. No apostrophes in it: moc trips over them.
+    // The body goes into an item called "host", with a "log" to write to. No apostrophes or double
+    // slashes in it: moc trips over them.
     explicit Stage(const QByteArray& body, QSize size = {800, 600}, Kind kind = View)
         : m_Component(&m_Engine)
     {
@@ -255,6 +270,8 @@ private slots:
                 g_Warnings += "A test window became the active one";
             }
         });
+        qmlRegisterSingletonType<FakeSystemProperties>("SystemProperties", 1, 0, "SystemProperties",
+            [](QQmlEngine*, QJSEngine*) -> QObject* { return new FakeSystemProperties; });
         // For the pictures and the text sizes
         QVERIFY(loadAppFonts());
     }
@@ -1689,6 +1706,11 @@ private slots:
         QTest::newRow("disabled field") << QByteArray("KitField { enabled: false }") << "Accept";
         QTest::newRow("accept disabled") << QByteArray("acceptEnabled: false") << "Reject";
         QTest::newRow("danger, only accept") << QByteArray("danger: true; rejectText: \"\"") << "Accept";
+        const QByteArray wanted = "initialFocus: wanted; KitField { text: \"Field\" } KitButton { id: wanted; text: \"Wanted\"";
+        QTest::newRow("initialFocus") << wanted + " }" << "Wanted";
+        QTest::newRow("initialFocus, danger") << "danger: true; " + wanted + " }" << "Wanted";
+        QTest::newRow("initialFocus hidden") << wanted + "; visible: false }" << "Field";
+        QTest::newRow("initialFocus disabled") << wanted + "; enabled: false }" << "Field";
     }
 
     void dialogStart()
@@ -2865,7 +2887,230 @@ private slots:
         QVERIFY(!face(line)->state().checkable);
     }
 
+    // What is empty takes no room, and what is there stands in its place
+    void waitingShowsWhatItHas()
+    {
+        Stage stage(R"(
+            KitWaiting { objectName: "waiting" })", {1280, 600});
+        QVERIFY2(stage.ready(), qPrintable(stage.error()));
+        QQuickItem* waiting = stage.item("waiting");
+        QCOMPARE(Stage::rect(waiting), QRectF(0, 0, 1280, 600));
+        const auto text = [&](const QString& words) {
+            return stage.find([&](QQuickItem* item) {
+                return item->inherits("QQuickText") && item->isVisible() && item->property("text").toString() == words;
+            });
+        };
+        const auto set = [&](const char* name, const QVariant& value) { waiting->setProperty(name, value); stage.settle(); };
+        const auto dots = [&] { return stage.find([](QQuickItem* item) { return item->isVisible() && item->property("running").toBool() && item->implicitWidth() == 36; }); };
+        const auto texts = [&] {
+            int count = 0;
+            stage.find([&](QQuickItem* item) { count += item->inherits("QQuickText") && item->isVisible(); return false; });
+            return count;
+        };
+        QCOMPARE(texts(), 0);
+        QVERIFY(!stage.item("warning")->isVisible());
+        QVERIFY(dots());
+
+        set("title", "Starting Hades...");
+        QCOMPARE(texts(), 1);
+        QQuickItem* title = text("Starting Hades...");
+        QVERIFY(title);
+        QCOMPARE(title->property("level").toInt(), 1);
+        QVERIFY(qAbs(Stage::rect(title).center().x() - 640) <= 1);
+        QVERIFY(title->width() <= 640);
+        QVERIFY(Stage::rect(dots()).bottom() < Stage::rect(title).top());
+        QVERIFY(qAbs(Stage::rect(dots()).center().x() - 640) <= 1);
+        // Alone, it and the dots are in the middle
+        QVERIFY(qAbs((Stage::rect(dots()).top() + Stage::rect(title).bottom()) / 2 - 300) <= 1);
+
+        // The title stays where it is when the dots come and go
+        const QRectF place = Stage::rect(title);
+        set("running", false);
+        QVERIFY(!dots());
+        QCOMPARE(Stage::rect(title), place);
+        set("running", true);
+
+        set("detail", "Connecting");
+        QVERIFY(Stage::rect(text("Connecting")).top() > Stage::rect(title).bottom());
+        set("code", "0427");
+        // A figure each
+        QCOMPARE(texts(), 6);
+        QVERIFY(Stage::rect(text("0")).top() > Stage::rect(text("Connecting")).bottom());
+        QVERIFY(Stage::rect(text("0")).right() <= Stage::rect(text("4")).left());
+        QVERIFY(text("0")->property("font").value<QFont>().pixelSize() > 40);
+        set("code", "");
+        set("detail", "");
+        QCOMPARE(Stage::rect(title), place);
+        QCOMPARE(texts(), 1);
+
+        set("hint", "Leave the game");
+        QCOMPARE(Stage::rect(text("Leave the game")).bottom(), 560.0);
+        QCOMPARE(Stage::rect(title), place);
+        set("warning", "It may be slow");
+        QVERIFY(stage.item("warning")->isVisible());
+        QVERIFY(Stage::rect(stage.item("warning")).contains(Stage::rect(text("It may be slow"))));
+        QVERIFY(Stage::rect(stage.item("warning")).bottom() < Stage::rect(text("Leave the game")).top());
+        QCOMPARE(Stage::rect(title), place);
+        set("hint", "");
+        QCOMPARE(Stage::rect(stage.item("warning")).bottom(), 560.0);
+    }
+
+    void waitingFits_data()
+    {
+        QTest::addColumn<QString>("language");
+        QTest::addColumn<QSize>("size");
+        for (const char* language : {"en", "it", "longer"}) {
+            for (const QSize size : {QSize(1280, 600), QSize(640, 480)}) {
+                QTest::addRow("%s-%dx%d", language, size.width(), size.height()) << language << size;
+            }
+        }
+    }
+
+    // The page of a PIN and that of a stream with a warning, for a name of 60 letters, also in one word
+    void waitingFits()
+    {
+        QFETCH(QString, language);
+        QFETCH(QSize, size);
+        const auto say = [&](const char* english, const char* italian) {
+            return language == "it" ? QString(italian) : language == "longer" ? Longer().translate("", english, "", -1) : QString(english);
+        };
+        const QString name = "The Extraordinary Adventures of a Rather Small Opossum Part 2";
+        for (const QString& who : {name, QString(60, 'W')}) {
+            for (const bool pairs : {true, false}) {
+                Stage stage("KitWaiting { objectName: \"waiting\" }", size);
+                QVERIFY2(stage.ready(), qPrintable(stage.error()));
+                QQuickItem* waiting = stage.item("waiting");
+                if (pairs) {
+                    waiting->setProperty("title", say("Pair with %1", "Associa %1").arg(who));
+                    waiting->setProperty("detail", say("Enter this PIN on the PC.", "Inserisci questo PIN sul PC."));
+                    waiting->setProperty("code", "0427");
+                } else {
+                    waiting->setProperty("title", say("Starting %1...", "Avvio di %1...").arg(who));
+                    waiting->setProperty("detail", say("Connecting to the PC...", "Connessione al PC..."));
+                    waiting->setProperty("hint", say("Stream menu: Control+Option+Shift+\\ - Leave the game: Control+Option+Shift+Q",
+                                                     "Menu dello streaming: Control+Option+Shift+\\ - Lascia il gioco: Control+Option+Shift+Q"));
+                    waiting->setProperty("warning", say("Your PC doesn't support HDR decoding with this codec, so the game is streamed without HDR. Choose another codec in Settings.",
+                                                        "Il tuo PC non supporta la decodifica HDR con questo codec, quindi il gioco viene trasmesso senza HDR. Scegli un altro codec."));
+                }
+                save(stage.settle(), qPrintable(QString("waiting-%1-%2-%3-%4").arg(language).arg(size.width())
+                                                .arg(who == name ? "words" : "word", pairs ? "pin" : "warning")));
+                verifyNothingCut(stage.window->contentItem());
+                verifyApart(waiting, pairs ? 6 : 4);
+                const QRectF window(QPointF(0, 0), size);
+                stage.find([&](QQuickItem* item) {
+                    if (item->isVisible() && item->inherits("QQuickText") && !window.contains(Stage::rect(item))) {
+                        qWarning() << "Outside:" << item->property("text").toString();
+                    }
+                    return false;
+                });
+            }
+        }
+    }
+
+    // Help is no answer: Return says OK and Escape closes, and neither opens the browser
+    void messageHelp()
+    {
+        QDesktopServices::setUrlHandler("https", this, "openUrl");
+        const auto restore = qScopeGuard([] {
+            QDesktopServices::unsetUrlHandler("https");
+            FakeSystemProperties::s_HasBrowser = true;
+        });
+        m_Urls.clear();
+        const QByteArray body = R"(
+            KitButton { objectName: "opener"; text: "Opener"; onClicked: dialog.open() }
+            KitMessage {
+                id: dialog; objectName: "dialog"; title: "Title"; text: "What <b>happened</b>"
+                helpUrl: "https:/" + "/example.com/help"
+                onClosed: host.log += "closed;"
+            })";
+        {
+            Stage stage(body);
+            QVERIFY2(stage.ready(), qPrintable(stage.error()));
+            QObject* dialog = stage.object("dialog");
+            QCOMPARE(dialog->property("message").toString(), QString("What <b>happened</b>"));
+            for (Qt::Key key : {Qt::Key_Return, Qt::Key_Escape}) {
+                stage.focus(stage.item("opener"));
+                stage.key(Qt::Key_Return);
+                stage.settle();
+                QCOMPARE(stage.focusedText(), QString("OK"));
+                QVERIFY(stage.control("Help"));
+                stage.key(key);
+                QCOMPARE(stage.takeLog(), QString("closed;"));
+                QCOMPARE(stage.focusedName(), QString("opener"));
+                QCOMPARE(m_Urls, QStringList());
+            }
+            // By keys, as a controller does
+            stage.key(Qt::Key_Return);
+            stage.settle();
+            stage.key(Qt::Key_Up);
+            QCOMPARE(stage.focusedText(), QString("Help"));
+            stage.key(Qt::Key_Return);
+            QCOMPARE(m_Urls, QStringList{"https://example.com/help"});
+            QCOMPARE(stage.takeLog(), QString("closed;"));
+            QCOMPARE(stage.focusedName(), QString("opener"));
+
+            dialog->setProperty("helpUrl", "");
+            stage.open("dialog");
+            QVERIFY(stage.control("OK"));
+            QVERIFY(!stage.control("Help"));
+        }
+        FakeSystemProperties::s_HasBrowser = false;
+        Stage stage(body);
+        QVERIFY2(stage.ready(), qPrintable(stage.error()));
+        stage.open("dialog");
+        QVERIFY(stage.control("OK"));
+        QVERIFY(!stage.control("Help"));
+    }
+
+    void longErrorScrolls_data()
+    {
+        QTest::addColumn<bool>("help");
+        QTest::newRow("with help") << true;
+        QTest::newRow("without help") << false;
+    }
+
+    // It starts at its beginning, keys lead to its end and back, and OK is always there
+    void longErrorScrolls()
+    {
+        QFETCH(bool, help);
+        Stage stage(R"(
+            KitMessage { objectName: "dialog"; title: "The stream ended"; text: "A PC can say a lot. ".repeat(150) })", {640, 480});
+        QVERIFY2(stage.ready(), qPrintable(stage.error()));
+        stage.object("dialog")->setProperty("helpUrl", help ? "https://example.com/help" : "");
+        stage.open("dialog");
+        QQuickItem* scroller = stage.find([](QQuickItem* item) { return item->isVisible() && item->inherits("QQuickFlickable"); });
+        QVERIFY(scroller);
+        const auto y = [&] { return scroller->property("contentY").toReal(); };
+        const qreal end = scroller->property("contentHeight").toReal() - scroller->height();
+        QVERIFY(end > 100);
+        QCOMPARE(y(), 0.0);
+        const auto verifyOk = [&] {
+            const QRectF ok = Stage::rect(stage.control("OK"));
+            QVERIFY(QRectF(0, 0, 640, 480).contains(ok));
+            QVERIFY(Stage::rect(scroller).bottom() <= ok.top());
+        };
+        verifyOk();
+        verifyNothingCut(stage.window->contentItem());
+        save(stage.settle(), help ? "longError-help" : "longError");
+        for (int i = 0; i < 30 && y() < end; i++) {
+            stage.key(Qt::Key_Down);
+        }
+        QCOMPARE(y(), end);
+        for (int i = 0; i < 30 && y() > 0; i++) {
+            stage.key(Qt::Key_Up);
+        }
+        QCOMPARE(y(), 0.0);
+        verifyOk();
+        stage.key(Qt::Key_Escape);
+        QVERIFY(!stage.object("dialog")->property("visible").toBool());
+    }
+
+public:
+    Q_INVOKABLE void openUrl(const QUrl& url) { m_Urls += url.toString(); }
+
 private:
+    QStringList m_Urls;
+
     // Beside the builds, named after the run
     static void save(const QImage& picture, const char* name)
     {

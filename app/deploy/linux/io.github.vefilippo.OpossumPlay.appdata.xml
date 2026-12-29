@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop">
+	<id>io.github.vefilippo.OpossumPlay</id>
+	<metadata_license>CC0-1.0</metadata_license>
+	<project_license>GPL-3.0+</project_license>
+	<name>Opossum Play</name>
+	<summary>Stream games and other applications from another PC running Apollo or Sunshine</summary>
+
+	<description>
+		<p>Opossum Play can stream games and other applications from another PC that runs Apollo or Sunshine.</p>
+		<p>Features include:</p>
+		<ul>
+			<li>Hardware accelerated video decoding with VAAPI, VDPAU, and NVDEC support</li>
+			<li>H.264, HEVC, and AV1 codec support</li>
+			<li>7.1 surround sound audio support</li>
+			<li>10-point multitouch support</li>
+			<li>Gamepad support with force feedback for up to 16 players</li>
+			<li>Support for both pointer capture (for games) and direct mouse control (for remote desktop)</li>
+			<li>Support for passing system-wide keyboard shortcuts like Alt+Tab to the host</li>
+		</ul>
+	</description>
+
+	<url type="homepage">https://github.com/vefilippo/pheme</url>
+	<url type="bugtracker">https://github.com/vefilippo/pheme/issues</url>
+	<url type="help">https://github.com/vefilippo/pheme/blob/publish/docs/help.md</url>
+
+	<categories>
+		<category>Game</category>
+		<category>Qt</category>
+	</categories>
+
+	<developer_name>Opossum</developer_name>
+
+	<launchable type="desktop-id">io.github.vefilippo.OpossumPlay.desktop</launchable>
+
+	<provides>
+		<binary>pheme</binary>
+	</provides>
+
+	<content_rating type="oars-1.0" />
+</component>

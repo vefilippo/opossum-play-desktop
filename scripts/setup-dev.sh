@@ -1,11 +1,11 @@
 #!/bin/bash
 
-# Artemis Qt Development Setup Script
-# This script helps set up the development environment for Artemis Qt
+# Opossum Play Development Setup Script
+# This script helps set up the development environment for Opossum Play
 
 set -e
 
-echo "🚀 Setting up Artemis Qt development environment..."
+echo "🚀 Setting up Opossum Play development environment..."
 
 # Detect OS
 OS="unknown"
@@ -79,7 +79,7 @@ init_submodules() {
 
 # Function to build the project
 build_project() {
-    echo "🔨 Building Artemis Qt..."
+    echo "🔨 Building Opossum Play..."
     
     # Clean any existing build files
     echo "🧹 Cleaning previous builds..."
@@ -122,7 +122,7 @@ create_dev_config() {
     # Create a development settings file
     mkdir -p ~/.config/artemis-dev
     cat > ~/.config/artemis-dev/dev-settings.conf << EOF
-# Artemis Qt Development Settings
+# Opossum Play Development Settings
 # This file contains development-specific settings
 
 [Development]
@@ -175,14 +175,14 @@ show_next_steps() {
 
 # Main execution
 main() {
-    echo "🎮 Artemis Qt Development Setup"
+    echo "🎮 Opossum Play Development Setup"
     echo "================================"
     echo ""
     
     # Check if we're in the right directory
     if [[ ! -f "moonlight-qt.pro" ]]; then
         echo "❌ Error: moonlight-qt.pro not found."
-        echo "   Please run this script from the root of the Artemis Qt repository."
+        echo "   Please run this script from the root of the Opossum Play repository."
         exit 1
     fi
     

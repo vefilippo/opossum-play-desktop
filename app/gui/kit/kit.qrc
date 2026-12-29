@@ -15,6 +15,7 @@
         <file>KitHeading.qml</file>
         <file>KitList.qml</file>
         <file>KitMenu.qml</file>
+        <file>KitMessage.qml</file>
         <file>KitMeter.qml</file>
         <file>KitNavItem.qml</file>
         <file>KitPressable.qml</file>
@@ -24,6 +25,7 @@
         <file>KitSlider.qml</file>
         <file>KitSwitch.qml</file>
         <file>KitText.qml</file>
+        <file>KitWaiting.qml</file>
         <file alias="fonts/Figtree-Regular.ttf">../../res/fonts/Figtree-Regular.ttf</file>
         <file alias="fonts/Figtree-Medium.ttf">../../res/fonts/Figtree-Medium.ttf</file>
         <file alias="fonts/Figtree-Bold.ttf">../../res/fonts/Figtree-Bold.ttf</file>

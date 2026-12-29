@@ -1,11 +1,12 @@
 import QtQuick 2.15
-import QtQuick.Templates 2.15 as T
 
 import StreamingPreferences 1.0
 
-// Stands in for SpeedTestDialog.qml, which needs a network and main.qml: the same properties, the
-// same id of main.qml, and it closes the same way. The key U is its "Use 42 Mbps". Not shipped.
-T.Dialog {
+import "qrc:/gui/kit"
+
+// Stands in for SpeedTestDialog.qml, whose test needs a network: the same properties, and like that one
+// a KitDialog, which gives the focus back itself. The key U is its "Use 42 Mbps". Not shipped.
+KitDialog {
     property var computerModel
     property int computerIndex: -1
     property string pcName: ""
@@ -14,17 +15,20 @@ T.Dialog {
     readonly property string target: pcName + " " + computerIndex
 
     objectName: "speedTestDialog"
-    width: 300
-    height: 200
-    modal: true
+    title: pcName
+    acceptText: ""
+    rejectText: "Close"
+    initialFocus: stage
     onOpened: window.log += "open " + pcName + " " + computerIndex + " " + !!computerModel + " "
-    onAboutToHide: stackView.forceActiveFocus()
     Component.onDestruction: window.log += "gone "
 
-    contentItem: Item {
+    Item {
+        id: stage
         readonly property string text: target
         objectName: "speedTestContent"
-        focus: true
+        width: 200
+        height: 40
+        activeFocusOnTab: true
         Keys.onPressed: (event) => {
             if (event.key !== Qt.Key_U)
                 return

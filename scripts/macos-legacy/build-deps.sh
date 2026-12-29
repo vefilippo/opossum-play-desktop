@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds Pheme's native dependencies for the legacy macOS target:
+# Builds Opossum Play's native dependencies for the legacy macOS target:
 # x86_64 only, macOS 10.13 High Sierra or later (e.g. MacBook Air 2010).
 # Homebrew bottles target the runner's macOS and would not load on 10.13,
 # so everything that ships inside the app is compiled here.
@@ -29,7 +29,9 @@ FFMPEG_VER=7.1
 fetch() { # url dir
     local url="$1" dir="$2"
     if [ ! -d "$SRC/$dir" ]; then
-        curl -fsSL "$url" | tar -xz -C "$SRC"
+        # To a file first: a dropped connection is tried again instead of leaving half an archive
+        curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o "$SRC/$dir.tar.gz" "$url"
+        tar -xzf "$SRC/$dir.tar.gz" -C "$SRC"
     fi
     cd "$SRC/$dir"
 }

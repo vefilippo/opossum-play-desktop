@@ -3,11 +3,13 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleExecutable</key>
-	<string>Pheme</string>
+	<string>OpossumPlay</string>
+	<key>CFBundleName</key>
+	<string>Opossum Play</string>
 	<key>CFBundleGetInfoString</key>
 	<string>Stream games and other applications from another PC</string>
 	<key>CFBundleIconFile</key>
-	<string>pheme</string>
+	<string>opossum-play</string>
 	<key>CFBundleIdentifier</key>
 	<string>io.github.vefilippo.Pheme</string>
 	<key>NSHighResolutionCapable</key>
@@ -37,14 +39,14 @@
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Pheme uses the local network to connect to your gaming PC for streaming.</string>
+	<string>Opossum Play uses the local network to connect to your gaming PC for streaming.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Pheme streams your microphone to your gaming PC during a session.</string>
+	<string>Opossum Play streams your microphone to your gaming PC during a session.</string>
 	<key>CFBundleVersion</key>
 	<string>VERSION</string>
 	<key>CFBundleShortVersionString</key>
 	<string>VERSION</string>
 	<key>CFBundleDisplayName</key>
-	<string>Pheme</string>
+	<string>Opossum Play</string>
 </dict>
 </plist>
