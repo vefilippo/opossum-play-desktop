@@ -1328,7 +1328,7 @@ private slots:
         QCOMPARE(stage.control("Help") != nullptr, hasBrowser);
         if (hasBrowser) {
             stage.press("Help");
-            QCOMPARE(browser.opened, QStringList{"https://github.com/vefilippo/pheme/blob/publish/docs/help.md#setting-up-a-host"});
+            QCOMPARE(browser.opened, QStringList{"https://github.com/vefilippo/opossum-play-desktop/blob/publish/docs/help.md#setting-up-a-host"});
             QCOMPARE(stage.open(), QString());
             QCOMPARE(stage.focusedName(), QString("opener"));
         }

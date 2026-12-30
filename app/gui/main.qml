@@ -20,7 +20,7 @@ ApplicationWindow {
     property string updateUrl: ""
 
     // For the messages of a stream or a game that went wrong
-    readonly property string troubleshootingUrl: "https://github.com/vefilippo/pheme/blob/publish/docs/help.md#troubleshooting"
+    readonly property string troubleshootingUrl: "https://github.com/vefilippo/opossum-play-desktop/blob/publish/docs/help.md#troubleshooting"
 
     // The warnings of the start that are still to be shown, one after the other
     property var startupWarnings: []
@@ -231,7 +231,7 @@ ApplicationWindow {
     function openHelp()
     {
         if (SystemProperties.hasBrowser) {
-            Qt.openUrlExternally("https://github.com/vefilippo/pheme/blob/publish/docs/help.md")
+            Qt.openUrlExternally("https://github.com/vefilippo/opossum-play-desktop/blob/publish/docs/help.md")
         }
     }
 
@@ -321,7 +321,7 @@ ApplicationWindow {
         title: qsTr("No hardware decoding")
         text: qsTr("No functioning hardware accelerated video decoder was detected by Opossum Play. " +
                    "Your streaming performance may be severely degraded in this configuration.")
-        helpUrl: "https://github.com/vefilippo/pheme/blob/publish/docs/help.md#hardware-decoding"
+        helpUrl: "https://github.com/vefilippo/opossum-play-desktop/blob/publish/docs/help.md#hardware-decoding"
         onClosed: showNextWarning()
     }
 
@@ -330,7 +330,7 @@ ApplicationWindow {
         title: qsTr("Hardware decoding is off on XWayland")
         text: qsTr("Hardware acceleration doesn't work on XWayland. Continuing on XWayland may result in poor streaming performance. " +
                    "Try running with QT_QPA_PLATFORM=wayland or switch to X11.")
-        helpUrl: "https://github.com/vefilippo/pheme/blob/publish/docs/help.md#hardware-decoding"
+        helpUrl: "https://github.com/vefilippo/opossum-play-desktop/blob/publish/docs/help.md#hardware-decoding"
         onClosed: showNextWarning()
     }
 
@@ -340,7 +340,7 @@ ApplicationWindow {
         message: qsTr("This version of Opossum Play isn't optimized for your PC. Please download the '%1' version of Opossum Play for the best streaming performance.").arg(SystemProperties.friendlyNativeArchName)
         acceptText: qsTr("Download")
         rejectText: qsTr("Not now")
-        onAccepted: Qt.openUrlExternally("https://github.com/vefilippo/pheme/releases")
+        onAccepted: Qt.openUrlExternally("https://github.com/vefilippo/opossum-play-desktop/releases")
         onClosed: showNextWarning()
     }
 
@@ -349,7 +349,7 @@ ApplicationWindow {
         property string unmappedGamepads : ""
         title: qsTr("Controller not recognised")
         text: qsTr("Opossum Play detected gamepads without a mapping:") + "\n" + unmappedGamepads
-        helpUrl: "https://github.com/vefilippo/pheme/blob/publish/docs/help.md#gamepad-mapping"
+        helpUrl: "https://github.com/vefilippo/opossum-play-desktop/blob/publish/docs/help.md#gamepad-mapping"
         onClosed: showNextWarning()
     }
 

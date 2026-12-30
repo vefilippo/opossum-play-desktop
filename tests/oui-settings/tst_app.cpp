@@ -503,7 +503,7 @@ private slots:
         QTest::addColumn<QString>("words");
         QTest::addColumn<QString>("answer");
         QTest::addColumn<QString>("url");
-        const QString help = "https://github.com/vefilippo/pheme/blob/publish/docs/help.md#hardware-decoding";
+        const QString help = "https://github.com/vefilippo/opossum-play-desktop/blob/publish/docs/help.md#hardware-decoding";
         QTest::newRow("no decoder") << "noHwDecoderDialog" << "No hardware decoding" << "OK" << "";
         QTest::newRow("no decoder, help") << "noHwDecoderDialog" << "No hardware decoding" << "Help" << help;
         QTest::newRow("no decoder, escape") << "noHwDecoderDialog" << "No hardware decoding" << "" << "";
@@ -511,7 +511,7 @@ private slots:
         QTest::newRow("xwayland, help") << "xWaylandDialog" << "Hardware decoding is off on XWayland" << "Help" << help;
         QTest::newRow("other version") << "wow64Dialog" << "There is a better version for this PC" << "Not now" << "";
         QTest::newRow("other version, download") << "wow64Dialog" << "There is a better version for this PC" << "Download"
-                                                 << "https://github.com/vefilippo/pheme/releases";
+                                                 << "https://github.com/vefilippo/opossum-play-desktop/releases";
     }
 
     // Two at once: one after the other, by keys as with a controller

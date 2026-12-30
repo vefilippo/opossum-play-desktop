@@ -32,7 +32,7 @@ Item {
     property url speedTestDialog: "qrc:/gui/SpeedTestDialog.qml"
     property var openSpeedTest: null
 
-    readonly property string helpUrl: "https://github.com/vefilippo/pheme/blob/publish/docs/help.md#setting-up-a-host"
+    readonly property string helpUrl: "https://github.com/vefilippo/opossum-play-desktop/blob/publish/docs/help.md#setting-up-a-host"
 
     function add() {
         askForAddress("")

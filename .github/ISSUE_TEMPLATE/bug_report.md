@@ -4,7 +4,7 @@ about: Follow the troubleshooting guide before reporting a bug
 
 ---
 **READ ME FIRST!**
-If something basic isn't working (like gamepad input or video), it's probably specific to your setup. Check the help first: https://github.com/vefilippo/pheme/blob/publish/docs/help.md#troubleshooting
+If something basic isn't working (like gamepad input or video), it's probably specific to your setup. Check the help first: https://github.com/vefilippo/opossum-play-desktop/blob/publish/docs/help.md#troubleshooting
 
 For microphone problems, include your host (Apollo build and version) and whether the level meter in Settings → Sound and microphone moves.
 

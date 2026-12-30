@@ -4,7 +4,7 @@ Opossum Play is a desktop client for game streaming from [Apollo](https://github
 
 Opossum Play started as a fork of **[Artemis Qt](https://github.com/wjbeckett/artemis) 0.6.7** (August 2025), the desktop client for Apollo, itself built on Moonlight Qt. Everything Artemis Qt does, Opossum Play does too; it adds microphone streaming. See [Where Opossum Play comes from](#where-opossum-play-comes-from).
 
-> **Name:** Up to version 0.10.0 this app was called *Pheme*. The repository, the settings folder and the `.pheme-cred` files keep that name, so settings and pairings carry over.
+> **Name:** Up to version 0.10.0 this app was called *Pheme*. The settings folder and the `.pheme-cred` files keep that name, so settings and pairings carry over.
 
 ## What Opossum Play adds
 
@@ -24,7 +24,7 @@ From Artemis Qt and Moonlight Qt, Opossum Play keeps: hardware decoding (H.264, 
 
 ## Download
 
-Get the latest version from the [Releases](https://github.com/vefilippo/pheme/releases) page.
+Get the latest version from the [Releases](https://github.com/vefilippo/opossum-play-desktop/releases) page.
 
 | Platform | File | Notes |
 |----------|------|-------|
@@ -89,8 +89,8 @@ All keyboard shortcuts use the `Ctrl + Alt + Shift` prefix (Mac: `Control + Opti
 ## Building
 
 ```bash
-git clone --recursive https://github.com/vefilippo/pheme.git
-cd pheme
+git clone --recursive https://github.com/vefilippo/opossum-play-desktop.git
+cd opossum-play-desktop
 ```
 
 The streaming library comes from the `moonlight-common-c` submodule ([vefilippo/moonlight-common-c](https://github.com/vefilippo/moonlight-common-c)). Clone with `--recursive`, or run `git submodule update --init --recursive`.
@@ -119,7 +119,7 @@ Opossum Play is the latest step in a chain of open-source projects:
 
 Thanks also to [LizardByte](https://github.com/LizardByte) for Sunshine.
 
-Opossum Play is an independent fork and isn't affiliated with or supported by the projects above. Please report Opossum Play problems [here](https://github.com/vefilippo/pheme/issues), not to them.
+Opossum Play is an independent fork and isn't affiliated with or supported by the projects above. Please report Opossum Play problems [here](https://github.com/vefilippo/opossum-play-desktop/issues), not to them.
 
 ## License
 

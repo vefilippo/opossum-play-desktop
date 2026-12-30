@@ -15,8 +15,8 @@
           Version="!(bind.PackageVersion.Artemis_x64)"
           Manufacturer="Opossum"
           UpgradeCode="271c88dc-d258-4f1a-9a7b-419370743f54"
-          HelpUrl="https://github.com/vefilippo/pheme"
-          UpdateUrl="https://github.com/vefilippo/pheme/releases"
+          HelpUrl="https://github.com/vefilippo/opossum-play-desktop"
+          UpdateUrl="https://github.com/vefilippo/opossum-play-desktop/releases"
           DisableModify="yes"
           IconSourceFile="..\..\app\opossum-play.ico">
 

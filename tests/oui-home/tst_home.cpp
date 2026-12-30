@@ -988,7 +988,7 @@ private slots:
         QVERIFY2(stage.window, qPrintable(stage.error()));
         QVERIFY(!stage.item("update")->isVisible());
         stage.click(stage.item("help"));
-        QCOMPARE(m_Urls, QStringList{"https://github.com/vefilippo/pheme/blob/publish/docs/help.md"});
+        QCOMPARE(m_Urls, QStringList{"https://github.com/vefilippo/opossum-play-desktop/blob/publish/docs/help.md"});
         m_Urls.clear();
 
         // While Settings is open
